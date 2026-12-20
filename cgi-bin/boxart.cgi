@@ -1,4 +1,4 @@
 #!/usr/local/bin/python
 import cgihook  # noqa: F401
 import prints
-prints.box_main('boxart')
+prints.cgi_box_main('boxart')

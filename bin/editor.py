@@ -1,9 +1,6 @@
 #!/usr/local/bin/python
 
-# needs print elimination
-
 import basics
-import imglib
 import masses
 import render
 import useful
@@ -25,23 +22,19 @@ def editor_start(pif):
 
 # primary entry
 
-@basics.web_page
-def editor_main(pif):
-    pif.dbh.dbi.logger.info('form {}'.format(pif.form.get_form()))
+@basics.cgi_page
+def cgi_editor_main(pif):
+    pif.dbh.logger.info(f'form {pif.form.get_form()}')
     pif.ren.set_page_extra(pif.ren.reset_button_js)
-    pif.ren.print_html()
     pif.restrict('a')
 
     if pif.form.get_bool('clear'):
         pif.dbh.clear_health()
     errs = pif.dbh.fetch_counters("health!=0")
     if errs:
-        useful.warn('<hr>', "<b>Errors found:<br><ul>",
-                    '\n'.join(["<li>" + err['counter.id'] for err in errs]),
-                    "</ul></b>", pif.ren.format_button_link('clear', '?clear=1'))
+        useful.msg.warn('<hr>', "<b>Errors found:<br>", useful.fmt.ul_list([f"{err['counter.id']} " for err in errs]),
+                        "</b>", useful.fmt.button('clear', '/editor/', args={'clear': 1}))
 
-    if pif.form.get_raw('promote'):
-        return imglib.promote_picture(pif, pif.form.get_raw('mod'), pif.form.get_raw('var'))
     if pif.form.get_raw('table'):
         return show_table(pif)
     return editor_start(pif)
@@ -56,9 +49,9 @@ def show_table(pif):
 
     dats = []
     if pif.duplicate_form:  # not pif.dbh.insert_token(pif.form.get_raw('token')):
-        print('duplicate form submission detected')
+        pif.ren.message('duplicate form submission detected')
     elif not table_data:
-        print('table not found')
+        pif.ren.message('table not found')
         return
     elif pif.form.has('save'):
         # rec['flags'] = sum(int(x, 16) for x in pif.form.get_list('base_id.flags'))
@@ -82,7 +75,7 @@ def show_table(pif):
         pif.form.delete('clone')
     elif pif.form.has('add'):
         pif.ren.message('add' + (table_data.name or 'unset'))
-#        print(table_data, '<br>')
+#        pif.ren.message(table_data, '<br>')
         # adds = table_data.add
         creat = table_data.create
         cond = {}
@@ -90,7 +83,7 @@ def show_table(pif):
             pif.form.default(id, creat.get(id, save_val(id)))
             cond[id] = save_val(id)
         dats = [cond]
-        print('new record')
+        pif.ren.message('new record')
 
     if not dats:
         where = pif.form.where(table_data.columns + table_data.extra_columns)
@@ -98,7 +91,7 @@ def show_table(pif):
 
     header = footer = ''
 #    header = '<b>' + table_data.name + '</b>'
-#    header += pif.ren.format_button_link('show all', "?table=" + table_data.name)
+#    header += useful.fmt.button('show all', "?table=" + table_data.name)
     lsections = []
 
     if len(dats) > 1:
@@ -110,13 +103,12 @@ def show_table(pif):
             pif, table_data, {x: save_val(x) for x in table_data.columns + table_data.extra_columns}))
     if table_data.name in table_data.add:
         cond = {'add': '1'}
-        footer += pif.ren.format_button_link(
-            'add', "?table=" + table_data.name + "&" + "&".join([x + '=' + cond[x] for x in cond]))
+        footer += useful.fmt.button('add', f"/editor/{table_data.name}/", args=cond)
     lsections[0].header = header + lsections[0].header
     lsections[0].footer += footer
     lsections.extend(show_sub_tables(pif, table_data, dats[0] if len(dats) == 1 else None))
     llistix = render.Listix(section=lsections)
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 def show_multi(pif, table_data, dats, cols=None):
@@ -137,7 +129,7 @@ def show_single(pif, table_data, dats):
     for base_tab, base_rel in table_data.extends.items():
         base_dat = pif.dbh.get_table_data(base_tab)
         base_rel = base_rel.split('/')
-        base_where = '{}="{}"'.format(base_rel[1], dat[base_rel[0]])
+        base_where = f'{base_rel[1]}="{dat[base_rel[0]]}"'
         base_dats = pif.dbh.fetch(base_dat.name, where=base_where, tag='ShowBaseTable', extras=True)
         if len(base_dats) > 1:
             pif.ren.message('multiple instances of', base_tab, '!')
@@ -146,45 +138,41 @@ def show_single(pif, table_data, dats):
         else:
             lsections.extend(show_single(pif, base_dat, base_dats))
 
-    header = '<b>' + table_data.name + '</b>'
-    header += pif.ren.format_button_link('show all', "?table=" + table_data.name)
-    header += '<form action="/cgi-bin/editor.cgi">\n'
-    header += pif.create_token()
-    header += '<input type="hidden" name="verbose" value="1">\n'
-    header += '<input type="hidden" name="table" value="{}">\n'.format(table_data.name)
-    for f in table_data.ids:
-        header += '<input type="hidden" name="o_{}" value="{}">\n'.format(f, dat.get(f, ''))
+    header = (
+        f'<b>{table_data.name}</b>\n'
+        f'{useful.fmt.button("show all", f'/editor/{table_data.name}/')}'
+        f'<form action="/editor/{table_data.name}/" method="post">\n{pif.create_token()}\n'
+        f'{pif.form.put_hidden_input(verbose=1)}\n'
+    ) + pif.form.put_hidden_input({f'o_{x}': dat.get(x, '') for x in table_data.ids})
 
     columns = ['column', 'type', 'value', 'new value']
     entries = make_form_fields(pif, table_data, dat)
 
-    footer = pif.form.put_button_input("save")
-    footer += pif.form.put_button_input("delete")
+    footer = pif.form.put_button_input("save") + pif.form.put_button_input("delete")
 
     if table_data.name in adds:
-        footer += pif.ren.format_button_link(
-            'add', "?table=" + table_data.name + "&add=1&" + make_url_cond(adds[table_data.name], dat))
+        footer += useful.fmt.button(
+            'add', f"/editor/{table_data.name}?add=1", args=make_cond(adds[table_data.name], dat))
         del adds[table_data.name]
         footer += pif.form.put_button_input('clone')
     footer += '</form>\n'
     for elink in table_data.elinks:
-        footer += pif.ren.format_button_link(elink['name'], elink['url'] % dat) + '<br>\n'
+        footer += useful.fmt.button(elink['name'], elink['url'] % dat) + '<br>\n'
     footer += '<hr>\n'
 
-    lrange = render.Range(entry=entries, styles={'column': 0})
+    lrange = render.Range(entry=entries, styles={'column': '0'})
     lsections.append(render.Section(colist=columns, range=[lrange], header=header, footer=footer))
     return lsections
 
 
-def make_form_fields(pif, table_data, dat, maxwidth=255, columns=None):
-    dat = pif.dbh.depref(table_data.name, dat)
+def make_form_fields(pif, table_data, dat, maxwidth=80, columns=None):
+    dat = pif.dbh.depref(table_data.name, dat) if isinstance(dat, dict) else dat
     entries = []
     columns = columns or (table_data.columns + table_data.extra_columns)
-    descs = pif.dbh.describe_dict(table_data.name)
 
     for col in columns:
-        oldvalue = make_col_value(table_data, col, dat)
-        coltype = newvalue = descs.get(col).get('type', 'unknown')
+        oldvalue, oldvfmt = make_col_value(pif, table_data, col, dat)
+        coltype = newvalue = table_data.fields[col]['type']
         # char(N)
         # datetime
         # int(N)
@@ -195,50 +183,27 @@ def make_form_fields(pif, table_data, dat, maxwidth=255, columns=None):
         # tinyint(N)
         # varchar(N)
         if col in table_data.readonly:
-            newvalue = '&nbsp;<input type=hidden name="{}" value="{}">'.format(col, dat.get(col, ''))
+            newvalue = f'&nbsp;{pif.form.put_hidden_input({col: oldvalue})}'
         elif col in table_data.bits:
             newvalue = pif.form.put_checkbox(
-                col, table_data.bits[col], useful.bit_list(oldvalue, format='{:04x}'))
+                col, table_data.bits[col], useful.bit_list(oldvalue, digits=4))
         elif col in table_data.selects:
-            newvalue = pif.form.put_select(col, table_data.selects[col], selected=dat.get(col))
+            newvalue = pif.form.put_select(col, table_data.selects[col], selected=oldvalue)
         elif coltype == 'text':
-            newvalue = pif.form.put_textarea_input(col, value=dat.get(col, ''))
-        elif coltype.startswith('varchar('):
-            colwidth = int(coltype[8:-1])
-            newvalue = pif.form.put_text_input(col, colwidth, min(maxwidth, colwidth), value=dat.get(col, ''))
-        elif coltype.startswith('char('):
-            colwidth = int(coltype[5:-1])
-            newvalue = pif.form.put_text_input(col, colwidth, min(maxwidth, colwidth), value=dat.get(col, ''))
-        elif coltype.startswith('tinyint('):
-            dat[col] = dat.get(col) or 0
-            colwidth = int(coltype[8:-1])
+            newvalue = pif.form.put_textarea_input(col, showlength=maxwidth, value=oldvalue)
+        elif coltype == 'char':
+            colwidth = table_data.fields[col]['length']
+            newvalue = pif.form.put_text_input(col, colwidth, maxwidth, value=oldvalue)
+        elif coltype.startswith('int'):
+            dat[col] = oldvalue or 0
+            colwidth = table_data.fields[col]['length']
             val = dat[col]
             if isinstance(val, str) and val.isdigit():
                 val = str(int(val))
             elif not val:
                 val = '0'
             newvalue = pif.form.put_text_input(col, colwidth, colwidth, value=val)
-        elif coltype.startswith('smallint('):
-            if dat.get(col) is None:
-                dat[col] = 0
-            colwidth = int(coltype[9:-1])
-            val = dat[col]
-            if isinstance(val, str) and val.isdigit():
-                val = str(int(val))
-            elif not val:
-                val = '0'
-            newvalue = pif.form.put_text_input(col, colwidth, colwidth, value=val)
-        elif coltype.startswith('int('):
-            if dat.get(col) is None:
-                dat[col] = 0
-            colwidth = int(coltype[4:-1])
-            val = dat[col]
-            if isinstance(val, str) and val.isdigit():
-                val = int(val)
-            elif not val:
-                val = 0
-            newvalue = pif.form.put_text_input(col, colwidth, colwidth, value=str(val))
-        entries.append({'column': col, 'type': coltype, 'value': oldvalue, 'new value': newvalue,
+        entries.append({'column': col, 'type': coltype, 'value': oldvfmt, 'new value': newvalue,
                         'style': 'pk' if col in table_data.ids else ''})
     return entries
 
@@ -258,12 +223,11 @@ def show_sub_tables(pif, table_data, dat=None):
                 continue
         except Exception:
             continue
-        # ostr += "<hr>"
-        header = '<b>' + subtab['tab'] + '</b>'
+        header = f"<b>{subtab['tab']}</b>"
 
         if dat and subtab['tab'] in adds:
-            header += pif.ren.format_button_link('add', "?add=1&table=" + subtab['tab'] + "&" +
-                                                 make_url_cond(adds[subtab['tab']], dat))
+            header += useful.fmt.button(
+                'add', f"/editor/{subtab['tab']}/?add=1", args=make_cond(adds[subtab['tab']], dat))
             del adds[subtab['tab']]
 
         cond = dict()
@@ -271,14 +235,10 @@ def show_sub_tables(pif, table_data, dat=None):
             cond = make_cond(subtab['id'], dat)
             lsection = show_sub_table_section(
                 pif, pif.dbh.get_table_data(subtab['tab']), cond, ref=subtab.get('ref', {}))
-            lsection.header = header + pif.ren.format_button_link(
-                'show', "?table=" + subtab['tab'] + "&" + "&".join([
-                    x + '=' + str(cond[x]) for x in cond])) + '\n' + lsection.header
+            lsection.header = header + useful.fmt.button(
+                'show', f"/editor/{subtab['tab']}/", args=cond) + '\n' + lsection.header
         else:
-            header += pif.ren.format_button_link('show', "?table=" + subtab['tab'])
-            # if subtab['tab'] in adds:
-            #     ostr += pif.ren.format_button_link('add', "?table=" + subtab['tab'] + "&" + "&".join([
-            #         x + '=' + str(cond[x]) forx in cond]))
+            header += useful.fmt.button('show', f"/editor/{subtab['tab']}/")
             lsection = render.Section(colist=columns, range=[render.Range(entry=[], styles={'column': 0})],
                                       header=header)
         lsection.anchor = subtab['tab']
@@ -292,21 +252,18 @@ def show_none(pif, table_data, dat):
     pif.ren.message("No records found.")
     adds = table_data.add
     header = '<b>' + table_data.name + '</b>'
-    header += pif.ren.format_button_link('show all', "?table=" + table_data.name)
+    header += useful.fmt.button('show all', f"/editor/{table_data.name}/")
     lsections = []
     lsections.append(render.Section(header=header))
     if table_data.name in adds:
-        cond = make_url_cond(adds[table_data.name], dat)
+        cond = make_cond(adds[table_data.name], dat)
         lsections.append(render.Section(
-            header=pif.ren.format_button_link('add', "?table=" + table_data.name + "&add=1&" + cond)))
+            header=useful.fmt.button('add', f"/editor/{table_data.name}/?add=1", args=cond)))
         del adds[table_data.name]
     for subtab in table_data.tlinks:
         if not eval(subtab.get('if', '1')):
             continue
         header = "<hr>" + subtab['tab']
-        # if subtab['tab'] in adds:
-        #     header += pif.ren.format_button_link('add', "?table=" + subtab['tab'] + "&add=1&" + "&".join([
-        #         x + '=' + str(cond[x]) for x in cond]))
         cond = {}
         if 'id' in subtab:
             for id in subtab['id']:
@@ -317,12 +274,10 @@ def show_none(pif, table_data, dat):
                     cond[fr] = dat.get(to, '')
             lsection = show_sub_table_section(pif, pif.dbh.get_table_data(subtab['tab']), cond,
                                               ref=subtab.get('ref', {}))
-            lsection.header = '{}{}\n{}'.format(
-                header, pif.ren.format_button_link(
-                    'show', "?table=" + subtab['tab'] + "&" + "&".join([x + '=' + str(cond[x]) for x in cond])),
-                lsection.header)
+            subtablink = useful.fmt.button('show', f"/editor/{subtab['tab']}/", args=cond)
+            lsection.header = f'{header}{subtablink}\n{lsection.header}'
         else:
-            lsection = render.Section(header=header + pif.ren.format_button_link('show', "?table=" + subtab['tab']))
+            lsection = render.Section(header=header + useful.fmt.button('show', f"/editor/{subtab['tab']}/"))
         lsections.append(lsection)
         if subtab['tab'] in adds:  # ummmm?
             cond = {'add': '1'}
@@ -330,32 +285,26 @@ def show_none(pif, table_data, dat):
                 fr, to = id.split('/')
                 cond[fr] = dat.get(to, '')
             del adds[subtab['tab']]
-    # llistix = {'section': lsections}
     return lsections
 
 
 def make_cond(clinks, dat):
-    cond = {}
-    for cid in clinks:
-        fr, to = cid.split('/') if '/' in cid else (cid, cid)
-        to = eval(to[1:]) if to[0] == '*' else dat.get(to, '')
-        cond[fr] = to
-    return cond
+
+    def cl(x):
+        fr, to = x.split('/') if '/' in x else (x, x)
+        return fr, eval(to[1:]) if to[0] == '*' else dat.get(to, '')
+
+    return dict([cl(x) for x in clinks])
 
 
-def make_url_cond(clinks, dat):
-    cond = make_cond(clinks, dat)
-    return '&'.join(['{}={}'.format(*x) for x in cond.items()])
-
-
-def make_col_value(table_data, col, dat):
+def make_col_value(pif, table_data, col, dat):
     val = dat.get(col, '')
     if col in table_data.ids and val:
-        return '<a href="?table={}&{}">{}</a>'.format(table_data.name, make_url_cond(table_data.ids, dat), val)
+        return val, useful.fmt.link(f'/editor/{table_data.name}/', val, args=make_cond(table_data.ids, dat))
     elif col in table_data.clinks and val:
-        return '<a href="?table={}&{}">{}</a>'.format(table_data.clinks[col]['tab'],
-                                                      make_url_cond(table_data.clinks[col]['id'], dat), val)
-    return val
+        return val, useful.fmt.link(f'/editor/{table_data.clinks[col]["tab"]}/', val,
+                                    args=make_cond(table_data.clinks[col]['id'], dat))
+    return val, val
 
 
 def show_multi_section(pif, table_data, dats, cols=None):
@@ -363,13 +312,13 @@ def show_multi_section(pif, table_data, dats, cols=None):
         col for col in (cols if cols else table_data.columns + table_data.extra_columns)
         if col not in table_data.hidden]
     entries = [
-        {x: make_col_value(table_data, x, dat) for x in columns}
+        {x: make_col_value(pif, table_data, x, dat)[1] for x in columns}
         for dat in pif.dbh.depref(table_data.name, dats)
     ]
 
     header = ''  # '<b>' + table_data.name + '</b>\n'
-    header += pif.ren.format_button_link('show all', "?table=" + table_data.name)
-    header += '\n{} entries\n'.format(len(entries))
+    header += useful.fmt.button('show all', f"/editor/{table_data.name}/")
+    header += f'\n{len(entries)} entries\n'
 
     lsection = render.Section(
         colist=columns, header=header, footer='<hr>\n',
@@ -396,33 +345,8 @@ def show_sub_table_section(pif, table_data, cond, ref={}):
     else:
         cols = table_data.columns + table_data.extra_columns
         where = " and ".join([table_data.name + '.' + x + "='" + str(cond[x]) + "'" for x in cond])
-    dats = pif.dbh.fetch(tname, columns=cols, where=where, tag='show_sub_table_section')
+    dats = pif.dbh.fetch(tname, columns=cols, where=where, tag='ShowSubTable')
     return show_multi_section(pif, table_data, dats, cols)
-
-
-# ------- counters -------------------------------------------------
-
-
-@basics.web_page
-def show_counters(pif):
-    pif.ren.print_html()
-    pif.restrict('a')
-    pif.ren.set_page_extra(pif.ren.reset_button_js)
-
-    res = pif.dbh.depref('counter', pif.dbh.fetch_counters())
-    sortorder = pif.form.get_raw('s', 'id')
-    revorder = pif.form.get_int('r')
-    res.sort(key=lambda x: x[sortorder])
-    if revorder:
-        res.reverse()
-
-    columns = ['id', 'value', 'timestamp', 'health']
-    headers = dict(zip(columns, ['ID', 'Value', 'Timestamp', 'Health']))
-    lsection = render.Section(
-        colist=columns, range=[render.Range(entry=useful.printablize(res))], note='',
-        headers={col: pif.ren.format_link('?s=' + col + '&r=1' if col == sortorder and not revorder else '',
-                                          headers[col]) for col in columns})
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=[lsection]))
 
 
 # ------- ----------------------------------------------------------

@@ -1,4 +1,4 @@
-body {background-color: #EEEEEE; text-align: left;}
+body {background-color: #EEE; text-align: left;}
 /* #code_1 {} */
 /* #code_2 {display: none;} */
 #varsearch {display: none;}
@@ -19,38 +19,57 @@ body {background-color: #EEEEEE; text-align: left;}
 /* .eb_1 {text-align: left; font-weight: normal} */
 /* .tb_single {width: 600px;} */
 
-.tb {background-color: #FFFFFF}
-.tb_single {background-color: #FFFFFF; width: 400px;}
+.tb {background-color: #FFF}
+.tb_single {background-color: #FFF; width: 400px;}
 .sh {font-size: large;}
 .eb {padding: 0 4px 0 4px;}
 
 .diff {font-weight: bold;}
 .same {}
-.good_attr {background-color: #FFFFFF;}
-.bad_attr {background-color: #FFCCCC;}
-.changed {color: #FF0000;}
-.changed_schema {color: #FF0000; font-weight: bold;}
-.no_model {color: #000000; font-weight: bold;}
-.different {background-color: #FFFF99;}
-.grayed {background-color: #CCCCCC; color: #000000;}
-.grayed_same {background-color: #CCCCCC; color: #990000;}
+.good_attr {background-color: #FFF;}
+.bad_attr {background-color: #FCC;}
+.changed {color: #F00;}
+.changed_schema {color: #F00; font-weight: bold;}
+.no_model {color: #000; font-weight: bold;}
+.different {background-color: #FF9;}
+.grayed {background-color: #CCC; color: #000;}
+.grayed_same {background-color: #CCC; color: #900;}
 .good {}
-.unrec {color: #000000; font-weight: bold;}
-.good_id {font-weight: bold; color: #0000FF;}
-.bad_id {font-weight: bold; color: #FF0000;}
+.unrec {color: #000; font-weight: bold;}
+.good_id {font-weight: bold; color: #00F;}
+.bad_id {font-weight: bold; color: #F00;}
 .blank {border-style: none;}
 
 .dt_d .eb_1 {text-align: center;}
 .eb_lefty {text-align: left;}
-.eb_c2 {background-color: #FFFFCC;}
+.eb_c2 {background-color: #FFC;}
 
 /*.long_tab {border-collapse: collapse; width: 100%;}
-.long_tab td {border-color: #000000; border-style: solid; border-width: 1px;}*/
+.long_tab td {border-color: #000; border-style: solid; border-width: 1px;}*/
 
 .inset {border-width: 1px; border-style: ridge; padding: 4px;}
 .modelinfo {border-spacing: 8px;}
 .modelinfo th {border-style: solid; border-width: 0 0 1px 0; text-align: center;}
 .modelinfo td {margin: 8px; text-align: center;}
-.info_name {border-style: solid; border-width: thin; font-weight: bold; padding: 3px 16px 2px; margin: 0 3px 0 3px; font-size: large; color: #FFFFFF; background-color: #CC6600;}
+.info_name {border-style: solid; border-width: thin; font-weight: bold; padding: 3px 16px 2px; margin: 0 3px 0 3px; font-size: large; color: #FFF; background-color: #C60;}
 .name_line {margin: 0 3px 0 3px;}
-.prodtitle {background-color: #000066; color: #FFFFFF; padding: 4px 4px 4px 4px;}
+.prodtitle {background-color: #006; color: #FFF; padding: 4px 4px 4px 4px;}
+
+.grid .tb {padding: 0px; width: 100%;}
+.grid .tb {border-collapse: collapse; border-color: #000; border-spacing: 1px 0; border-style: solid; border-width: 1px;}
+.grid .sh {font-size: xx-large; padding: 4px; text-align: center; vertical-align: middle; background-color: #FED;}
+.grid .sh {border-color: #000; border-style: solid; border-width: thin;}
+.grid .rh {font-size: x-large; padding: 4px; border-color: #000; border-style: solid none solid none; border-width: 1px;}
+.grid .eh {font-size: large; font-weight: bold; padding-left: 4px; padding-right: 4px; text-align: center;}
+.grid .eh {border-color: #000; border-style: ridge; border-width: thin;}
+.grid .eb {font-size: medium; text-align: center; vertical-align: top; border-color: #000; border-style: ridge; border-width: thin;}
+
+.vars .tb {padding: 0px; width: 100%;}
+.vars .tb {border-collapse: collapse; border-color: #000; border-spacing: 1px 0; border-style: solid; border-width: 1px;}
+.vars .sh {font-size: xx-large; padding: 4px; text-align: center; vertical-align: middle; background-color: #FED;}
+.vars .sh {border-color: #000; border-style: solid; border-width: thin;}
+.vars .rh {font-size: x-large; padding: 4px; border-color: #000; border-style: solid none solid none; border-width: 1px;}
+.vars .eh {font-size: large; font-weight: bold; padding-left: 4px; padding-right: 4px; text-align: center; vertical-align: top;}
+.vars .eh {border-color: #000; border-style: ridge; border-width: thin;}
+.vars .eb {font-size: medium; text-align: left; vertical-align: top;}
+.vars .eb {border-color: #000; border-style: ridge; border-width: thin;}

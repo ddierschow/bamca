@@ -3,26 +3,23 @@
 import copy
 import datetime
 from functools import reduce
-import re
 import time
 
 import config
 import dbintf
-import mbdata
 import models
 import tables
 import useful
-
-id_re = re.compile(r'''(?P<a>[a-zA-Z]*)(?P<d>\d*)''')
 
 
 class DBHandler(object):
     table_data = tables.table_data
 
-    def __init__(self, config, user_id, db_logger, verbose):
-        self.dbi = dbintf.DB(config, user_id, db_logger, verbose)
+    def __init__(self, config, user_id, db_logger, verbose, nowrites=False):
+        self.dbi = dbintf.DB(config, user_id, db_logger, verbose, nowrites=nowrites)
         if not self.dbi:
             raise 'DB connect failed'
+        self.logger = self.dbi.logger
 
     def set_config(self, config):
         self.dbi.set_config(config)
@@ -41,53 +38,52 @@ class DBHandler(object):
     def set_verbose(self, flag):
         self.dbi.verbose = flag
 
-    def set_nowrites(self, s):
-        self.dbi.nowrites = s
-
     def escape_string(self, s):
         return self.dbi.escape_string(s)
 
-    def make_id(self, table, values, prefix=''):
+    def make_row_id(self, table, values, prefix=''):
         return {x: values.get(prefix + x, '') for x in self.get_table_data(table).ids}
 
     def make_values(self, table, values, prefix=''):
         return {x: values.get(prefix + x, values.get(x, '')) for x in self.get_table_data(table).columns}
 
-    def form_make_values(self, table, form, prefix=''):
-        return {x: form.get_str(prefix + x, '') for x in self.get_table_data(table).columns}
-
     def get_table_data(self, table):
-        return self.table_data.get(table)
-
-    def get_editor_link(self, table, **kwargs):
-        url = f'/cgi-bin/editor.cgi?table={table}'
-        for key, arg in kwargs.items():
-            url += f'&{key}={arg}'
-        return url
+        if table not in self.table_data:
+            raise useful.SimpleError(f"Table not found ({table})", status=404)
+        return self.table_data[table]
 
     def table_cols(self, table):
         return [f'{table}.{x}' for x in self.get_table_data(table).columns]
 
     def make_where(self, form, cols=None, prefix=""):
+        if isinstance(form, str):
+            return form
         wheres = list()
         if isinstance(form, dict):
             for col in cols or form:
                 if prefix + col in form:
-                    wheres.append(col + "='" + str(form.get(prefix + col, '')) + "'")
+                    wheres.append(f"{col}='{form.get(prefix + col, '')}'")
         elif isinstance(form, list):
-            wheres.extend(form)
+            for cond in form:
+                if isinstance(cond, list):
+                    wheres.extend([x for x in cond if x])
+                elif cond:
+                    wheres.append(cond)
         elif form:
             wheres.append(form)
         return ' and '.join(wheres)
 
+    # this should be used sparingly
     def raw_execute(self, query, args=None, logargs=True, tag='RawExecute'):
         ret = self.dbi.execute(query, args=args, logargs=logargs, tag=tag)
         self.dbi.commit(tag=tag)
         return ret
 
     def make_columns(self, tab='', name='', tabs=[], extras=False):
+        if ',' in tab:
+            return reduce(lambda x, y: x + y, [self.make_columns(x, extras=extras) for x in tab.split(',')], list())
         if tabs:
-            return reduce(lambda x, y: x + y, [self.make_columns(x) for x in tabs], list())
+            return reduce(lambda x, y: x + y, [self.make_columns(x, extras=extras) for x in tabs], list())
         name = name if name else tab
 
         table_data = self.get_table_data(tab)
@@ -97,17 +93,20 @@ class DBHandler(object):
 
     def make_tablename(self, tab):
         tab, name = tab.split(' ', 1) if ' ' in tab else (tab, '')
-        table_data = self.get_table_data(tab)
-        if not table_data:
-            raise ValueError(f'unknown table: {tab}')
-        db = table_data.db
-        if db != tables.home_db:
-            tab = f'{db}.{tab}'
-        return f'{tab} {name}' if name else tab
+        if table_data := self.get_table_data(tab):
+            tab = f'{table_data.db}.{tab}' if table_data.db != tables.home_db else tab
+            return f'{tab} {name}' if name else tab
+        raise ValueError(f'unknown table: {tab}')
+
+    def make_db_list(self, db_list):
+        return f"({','.join([f"'{x}'" for x in db_list])})"
+
+    def make_in(self, field, thing):
+        return f"{field}='{thing}'" if not isinstance(thing, list) else f"{field} in {self.make_db_list(thing)}"
 
     def fetch(self, table_name, args=None, left_joins=None, columns=None, extras=False, where=None, group=None,
               order=None, one=False, distinct=False, limit=None, logargs=True, tag='Fetch', verbose=False):
-        # useful.write_comment('fetch', 't', table_name, 'a', args, 'l', left_joins, 'c', columns, 'e', extras,
+        # useful.msg.comment('fetch', 't', table_name, 'a', args, 'l', left_joins, 'c', columns, 'e', extras,
         #                      'w', where, 'g', group, 'o', order, 'd', distinct, tag)
         if isinstance(table_name, str):
             table_name = table_name.split(',')
@@ -123,20 +122,16 @@ class DBHandler(object):
                     columns.extend(self.make_columns(tab, extras=extras))
         elif isinstance(columns, str):
             columns = columns.split(',')
-        if isinstance(where, list):
-            where = ' and '.join(where)
-        elif isinstance(where, dict):
-            where = self.make_where(where)
-        table_name = [self.make_tablename(x) for x in table_name]
-        table_name = ','.join(table_name)
+        where = self.make_where(where)
+        table_name = ','.join([self.make_tablename(x) for x in table_name])
         if left_joins:
             table_name = f'({table_name})'
             for lj in left_joins:
                 # do make_tablename on lj[0]
                 table_name += f' left join {lj[0]} on ({lj[1]})'
-                j_tab = lj[0][:lj[0].find(' as ')] if ' as ' in lj[0] else lj[0]
-                j_name = lj[0][lj[0].find(' as ') + 4:] if ' as ' in lj[0] else lj[0]
-                columns.extend([f'{j_name}.{x}' for x in self.get_table_data(j_tab).columns])
+                # j_tab = lj[0][:lj[0].find(' as ')] if ' as ' in lj[0] else lj[0]
+                # j_name = lj[0][lj[0].find(' as ') + 4:] if ' as ' in lj[0] else lj[0]
+                # columns.extend([f'{j_name}.{x}' for x in self.get_table_data(j_tab).columns])  # need to eliminate this
         outcols = [x if ' as ' not in x else x[x.find(' as ') + 4:] for x in columns]
         if limit:
             if isinstance(limit, int):
@@ -146,9 +141,9 @@ class DBHandler(object):
             elif len(limit) == 1:
                 limit = str(limit[0])
             elif limit[1] == -1:
-                limit = '{},{}'.format(limit[0], 99999999)
+                limit = f'{limit[0]},{99999999}'
             else:
-                limit = '{},{}'.format(*limit)
+                limit = f'{limit[0]},{limit[1]}'
         results = self.dbi.select(table_name, cols=columns, args=args, where=where, group=group, order=order,
                                   distinct=distinct, limit=limit, logargs=logargs, tag=tag, verbose=verbose,
                                   outcols=outcols)
@@ -168,12 +163,6 @@ class DBHandler(object):
         table = self.make_tablename(table)
         return self.dbi.describe(table)
 
-    def columns(self, table):
-        return [x['field'] for x in self.describe(table)]
-
-    def copykeys(self, table, source):
-        return {f'{table}.{col}': source.get(f'{table}.{col}') for col in self.get_table_data(table).columns}
-
     def depref(self, tables, results):
         if isinstance(tables, str):
             tables = tables.split(',')
@@ -185,7 +174,7 @@ class DBHandler(object):
                 for table in tables:
                     keys = list(results.keys())
                     for key in keys:
-                        if key.startswith(table + '.'):
+                        if key.startswith(f'{table}.'):
                             if not results.get(key[len(table) + 1:]):
                                 results[key[len(table) + 1:]] = results[key]
                             if results[key[len(table) + 1:]] == results[key]:
@@ -197,14 +186,14 @@ class DBHandler(object):
 
     def increment(self, table_name, values=None, where=None, tag='Increment', verbose=False):
         table_name = self.make_tablename(table_name)
-        values = {x: x + '+1' for x in values}
+        values = {x: f'{x}+1' for x in values}
         return self.dbi.updateraw(table_name, values, where, tag=tag, verbose=verbose)
 
     def write(self, table_name, values=None, where=None, newonly=False, modonly=False, args=None, logargs=True,
-              tag='Write', verbose=False):
+              dup=None, tag='Write', verbose=False):
         table_name = self.make_tablename(table_name)
         if newonly:
-            return self.dbi.insert(table_name, values, args, logargs, tag=tag, verbose=verbose)
+            return self.dbi.insert(table_name, values, args, logargs, dup=dup, tag=tag, verbose=verbose)
         elif modonly:
             return self.dbi.update(table_name, values, self.make_where(where), args, logargs, tag=tag, verbose=verbose)
         else:
@@ -235,82 +224,87 @@ class DBHandler(object):
         return [self.make_man_item(x) for x in mods]
 
     def make_man_item(self, mod):
-        return models.ManItem(mod)
+        return models.ManItem(mod) if mod else None
 
     def make_var_items(self, vars):
         return [self.make_var_item(x) for x in vars]
 
     def make_var_item(self, var, dets=None, vs=None):
-        return models.VarItem(var, dets, vs)
+        return models.VarItem(var, dets, vs) if var else None
 
     def make_pack_items(self, packs):
         return [self.make_pack_item(x) for x in packs]
 
     def make_pack_item(self, pack):
-        return models.PackItem(pack)
+        return models.PackItem(pack) if pack else None
 
     def make_pack_model_items(self, mods):
         return [self.make_pack_model_item(x) for x in mods]
 
     def make_pack_model_item(self, mod):
-        return models.PackModelItem(mod)
+        return models.PackModelItem(mod) if mod else None
 
     def make_line_items(self, mods):
         return [self.make_line_item(x) for x in mods]
 
     def make_line_item(self, mod):
-        return models.LineItem(mod)
+        return models.LineItem(mod) if mod else None
 
     def make_mat_items(self, mods, sec=None):
         return [self.make_mat_item(x, sec) for x in mods]
 
     def make_mat_item(self, mod, sec=None):
-        return models.MatItem(mod, sec)
+        return models.MatItem(mod, sec) if mod else None
 
     def make_vs_items(self, vss):
         return [self.make_vs_item(x) for x in vss]
 
     def make_vs_item(self, vs):
-        return models.VSItem(vs)
+        return models.VSItem(vs) if vs else None
 
     def make_pub_items(self, mods):
         return [self.make_pub_item(x) for x in mods]
 
     def make_pub_item(self, mod):
-        return models.PubItem(mod)
+        return models.PubItem(mod) if mod else None
 
     def make_page_items(self, pages):
         return [self.make_page_item(x) for x in pages]
 
     def make_page_item(self, page):
-        return models.PageItem(page)
+        return models.PageItem(page) if page else None
 
     def make_sec_items(self, secs):
         return [self.make_sec_item(x) for x in secs]
 
     def make_sec_item(self, sec):
-        return models.SecItem(sec)
+        return models.SecItem(sec) if sec else None
 
     def make_link_line_items(self, mods):
         return [self.make_link_line_item(x) for x in mods]
 
     def make_link_line_item(self, mod):
-        return models.LinkLineItem(mod)
+        return models.LinkLineItem(mod) if mod else None
 
     def make_box_type_items(self, bts):
         return [self.make_box_type_item(x) for x in bts]
 
     def make_box_type_item(self, bt):
-        return models.BoxTypeItem(bt)
+        return models.BoxTypeItem(bt) if bt else None
+
+    def make_user_items(self, uss):
+        return [self.make_user_item(x) for x in uss]
+
+    def make_user_item(self, us):
+        return models.UserItem(us) if us else None
 
     # - page_info
 
     def fetch_page(self, id, verbose=False):
         where = f"id '{id}'" if id.startswith('like') else f"id='{id}'"
-        ret = self.depref('page_info', self.fetch('page_info', where=where, tag='Page', verbose=verbose))
-        return ret[0] if ret else None
+        return self.depref('page_info', self.fetch('page_info', where=where, tag='Page', one=True, verbose=verbose))
 
-    def fetch_pages(self, where, columns=None, group=None, order=None):
+    def fetch_pages(self, where=None, columns=None, group=None, order=None):
         return self.depref('page_info', self.fetch('page_info', columns=columns, where=where, group=group,
                                                    order=order, tag='Pages'))
 
@@ -323,11 +317,6 @@ class DBHandler(object):
 
     def insert_or_update_page(self, values, verbose=False):
         return self.write('page_info', values=values, tag='InsertOrUpdatePage', verbose=verbose)
-
-    # - country
-
-    def fetch_countries(self):
-        return self.fetch('country', 'Country')
 
     # - section
 
@@ -343,17 +332,37 @@ class DBHandler(object):
         return ret[0] if ret else None
 
     def fetch_sections_by_page_type(self, page_type, sec_id=None, category=None, verbose=False):
-        where = f'section.page_id=page_info.id and page_info.format_type="{page_type}"'
-        if sec_id:
-            where += f' and section.id="{sec_id}"'
-        if category:
-            where += f' and section.category="{category}"'
-        secs = self.fetch('section,page_info', where=where, order='display_order', tag='SectionByPageType',
-                          verbose=verbose)
+        wheres = [
+            f'section.page_id=page_info.id and page_info.format_type="{page_type}"',
+            f'section.id="{sec_id}"' if sec_id else '',
+            f'section.category="{category}"' if category else '',
+        ]
+        return self.depref('section', self.fetch('section,page_info', where=wheres, order='display_order',
+                                                 tag='SectionByPageType', verbose=verbose))
+
+    def fetch_sections_for_page_like(self, page_like, sec=None):
+        wheres = [f"page_id like '{page_like}'", f"section.id='{sec}'" if sec else '', 'section.page_id=page_info.id']
+        return self.depref('section', self.fetch('section,page_info', where=wheres, order='display_order', tag='Sections'))
+
+    def fetch_sections_lineup_counts(self, sec_id=None, verbose=False):
+        wheres = [
+            'section.page_id like "year%"',
+            f' and section.id="{sec_id}"' if sec_id else '',
+        ]
+        secs = self.fetch(
+            'section', columns=['section.page_id', 'section.id', 'section.flags', 'count(lineup_model.id) as lcount'],
+            where=wheres, left_joins=[(
+                'lineup_model', "section.id like concat(lineup_model.region,'%') and lineup_model.page_id=section.page_id")],
+            group='section.page_id,section.id', tag='SectionLupCounts', verbose=verbose)
         return self.depref('section', secs)
 
-    def fetch_sections(self, where=None):
-        return self.depref('section', self.fetch('section', where=where, order='display_order', tag='Sections'))
+    def fetch_sections(self, where=None, page_id=None, section_id=None):
+        wheres = [
+            where,
+            f'page_id="{page_id}"' if page_id else '',
+            f'id="{section_id}"' if section_id else '',
+        ]
+        return self.depref('section', self.fetch('section', where=wheres, order='display_order', tag='Sections'))
 
     def insert_or_update_section(self, values, verbose=False):
         return self.write('section', values=values, tag='InsertOrUpdateSection', verbose=verbose)
@@ -433,34 +442,22 @@ class DBHandler(object):
             "casting.id=alias.ref_id", f"alias.id='{id}'", "casting.id=base_id.id"], one=True, tag='Alias')
         return alist
 
-    def fetch_castings_by_box(self, series=None, style=None):
-        wheres = ['casting.id=base_id.id']
-        if series:
-            wheres.append(f"base_id.model_type='{series}'")
-        if style:
-            wheres.append(f"box_type.box_type like '{style}%'")
-        fet1 = self.fetch('box_type,casting,base_id', where=[
-            'box_type.mod_id=casting.id'] + wheres, tag='CastingsByBox1', verbose=0)
-
-        # ljoins = [('alias', "base_id.id=alias.ref_id")]  # and alias.section_id != ''")]
-        wheres = ['box_type.mod_id=alias.id', 'alias.ref_id=casting.id'] + wheres
-        fet2 = self.fetch('box_type,alias,casting,base_id', where=wheres, tag='CastingsByBox2', verbose=0)
-        return fet1 + fet2
-
     def fetch_casting_by_alias(self, id, extras=False):
+        cols = self.make_columns('alias,base_id,casting,vehicle_make', extras=extras)
         return self.fetch(
-            'alias,casting,base_id', left_joins=[('vehicle_make', 'casting.make=vehicle_make.id')],
+            'alias,casting,base_id', columns=cols, left_joins=[('vehicle_make', 'casting.make=vehicle_make.id')],
             where=f"casting.id=alias.ref_id and alias.id='{id}'", one=True, extras=extras, tag='CastingByAlias') or {}
 
     def fetch_castings_by_alias(self, alias_id):
+        tabs = 'base_id,alias,casting,section,page_info'
+        cols = self.make_columns(f'{tabs},vehicle_make')
         wheres = ["base_id.id=casting.id", "casting.id=alias.ref_id", f"alias.id='{alias_id}'",
                   'casting.section_id=section.id', 'section.page_id=page_info.id', 'page_info.format_type="manno"']
         # "casting.id=alias.ref_id and alias.id=f'{id}'"
-        return self.fetch('base_id,alias,casting,section,page_info', where=wheres,
+        return self.fetch(tabs, columns=cols, where=wheres,
                           left_joins=[('vehicle_make', 'casting.make=vehicle_make.id')], tag='CastingsByAlias')
 
     def fetch_aliases(self, ref_id=None, type_id=None, where=None):
-        wheres = ["base_id.id=alias.ref_id"]
         # 'alias.section_id=section.id', 'section.page_id=page_info.id', 'page_info.format_type="manno"']
         left_joins = [
             # ('page_info', 'page_info.format_type="manno"'),
@@ -468,20 +465,18 @@ class DBHandler(object):
             ('casting', "casting.id=base_id.id"),
             ('pack', "pack.id=base_id.id"),
         ]
-        if ref_id:
-            wheres.append(f"alias.ref_id='{ref_id}'")
-        if type_id:
-            wheres.append(f"alias.type='{type_id}'")
-        if isinstance(where, list):
-            wheres += where
-        elif isinstance(where, str):
-            wheres.append(where)
-        return self.fetch("alias,base_id", where=wheres, left_joins=left_joins, extras=True, tag='Aliases')
+        wheres = [
+            "base_id.id=alias.ref_id",
+            f"alias.ref_id='{ref_id}'" if ref_id else '',
+            f"alias.type='{type_id}'" if type_id else '',
+            where,
+        ]
+        return self.fetch("alias,base_id", columns=self.make_columns('alias,base_id,casting,pack', extras=True),
+                          where=wheres, left_joins=left_joins, extras=True, tag='Aliases')
 
     def fetch_alias_blisters(self, type_id):
         # eventually everybody will be in base_id and this can go away
-        wheres = [f"alias.type='{type_id}'"]
-        return self.fetch("alias", where=wheres, tag='AliasBlisters')
+        return self.fetch("alias", where=f"alias.type='{type_id}'", tag='AliasBlisters')
 
     def update_alias(self, pk, values):
         return self.write('alias', values=values, where=f"pk={pk}", modonly=True, tag='UpdateAlias')
@@ -496,9 +491,9 @@ class DBHandler(object):
 
     def fetch_casting_limits(self):
         # ranswer = fetch("select min(year), max(year), max(number) from lineup_model", $pif);
-        wheres = ['base_id.id=casting.id']
-        return self.fetch('casting,base_id', columns=['min(base_id.first_year)', 'max(base_id.first_year)'],
-                          where=wheres, one=True, tag='CastingLimits')
+        return self.fetch('casting,base_id', columns=[
+            'min(base_id.first_year) as first', 'max(base_id.first_year) as last', 'count(*) as count'],
+            where='base_id.id=casting.id', one=True, tag='CastingLimits')
 
     def fetch_casting_ids(self, section_id=None):
         where = [f'section.id="{section_id}"'] if section_id else None
@@ -510,28 +505,20 @@ class DBHandler(object):
         return recs[0] if recs else None
 
     def fetch_casting(self, id, extras=False, tag='Casting', verbose=False):
+        tabs = "casting,base_id,section"
         wheres = ['base_id.id=casting.id', f'casting.id="{id}"',
                   'casting.section_id=section.id', 'section.page_id="manno"']
-        cols = (
-            self.make_columns('base_id', extras=extras) +
-            self.make_columns('casting', extras=extras) +
-            self.make_columns('section', extras=extras) +
-            ['(select count(*) from variation where variation.mod_id=casting.id) as vars'])
-        return self.fetch(
-            "casting,base_id,section", left_joins=[("vehicle_make", "casting.make=vehicle_make.id")], columns=cols,
-            where=wheres, extras=extras, one=True, tag=tag, verbose=verbose) or {}
+        cols = (self.make_columns(f'{tabs},vehicle_make', extras=extras) +
+                ['(select count(*) from variation where variation.mod_id=casting.id) as vars'])
+        return self.fetch(tabs, columns=cols, left_joins=[("vehicle_make", "casting.make=vehicle_make.id")],
+                          where=wheres, extras=extras, one=True, tag=tag, verbose=verbose) or {}
 
     def fetch_casting_list(self, section_id=None, page_id=None, where=None, verbose=False):
         wheres = ['base_id.id=casting.id', 'casting.section_id=section.id', 'section.page_id=page_info.id',
-                  'page_info.format_type="manno"']
-        if page_id:
-            wheres.append(f'section.page_id="{page_id}"')
-        if isinstance(where, list):
-            wheres += where
-        elif isinstance(where, str):
-            wheres.append(where)
-        if section_id:
-            wheres.append(f'section.id="{section_id}"')
+                  'page_info.format_type="manno"',
+                  f'section.page_id="{page_id}"' if page_id else '',
+                  f'section.id="{section_id}"' if section_id else '',
+                  where]
         return self.fetch('base_id,casting,section,page_info', where=wheres, extras=True, tag='CastingList',
                           verbose=verbose)
 
@@ -540,27 +527,24 @@ class DBHandler(object):
 
     def fetch_casting_list_by_make(self, make_id, section_id=None, page_id=None, where=None, verbose=False):
         # verbose = True
-        wheres = ['base_id.id=casting.id', 'casting.section_id=section.id', 'section.page_id=page_info.id',
-                  'page_info.format_type="manno"']
         tables = 'base_id,casting,section,page_info'
-        if not make_id:
-            wheres.append('casting.id not in (select casting_id from casting_make)')
-        else:
+        wheres = [
+            where, 'base_id.id=casting.id', 'casting.section_id=section.id',
+            'section.page_id=page_info.id', 'page_info.format_type="manno"',
+            f'section.page_id="{page_id}"' if page_id else '',
+            f'section.id="{section_id}"' if section_id else '',
+        ]
+        if make_id:
             wheres.append('casting.id=casting_make.casting_id')
             wheres.append(f'casting_make.make_id="{make_id}"')
             tables += ',casting_make'
-        if page_id:
-            wheres.append(f'section.page_id="{page_id}"')
-        if where and isinstance(where, list):
-            wheres += where
-        elif where and isinstance(where, str):
-            wheres.append(where)
-        if section_id:
-            wheres.append(f'section.id="{section_id}"')
+        else:
+            wheres.append('casting.id not in (select casting_id from casting_make)')
         return self.fetch(tables, where=wheres, tag='CastingListMake', verbose=verbose)
 
     def fetch_casting_by_id_or_alias(self, id):
-        return self.fetch('base_id,casting', left_joins=[('alias', 'casting.id=alias.ref_id')],
+        cols = self.make_columns('alias,base_id,casting')
+        return self.fetch('base_id,casting', columns=cols, left_joins=[('alias', 'casting.id=alias.ref_id')],
                           where=f"base_id.id=casting.id and (casting.id='{id}' or alias.id='{id}')",
                           tag='CastingsByIdOrAlias')
 
@@ -568,49 +552,15 @@ class DBHandler(object):
         rec = self.fetch('casting', columns=['id'], order='rand()', one=True, tag='CastingRandom')
         return rec['id']
 
+    def fetch_casting_countries(self):
+        return self.fetch('casting', columns=['country'], distinct=True, where='country != ""')
+
     def write_casting(self, values, id, verbose=False):
         return self.write('casting', values=values, where=f'id="{id}"', modonly=True, tag='Casting',
                           verbose=verbose)
 
     def add_new_casting(self, values):
         return self.write('casting', values=values, newonly=True, tag='AddNewCasting', verbose=True)
-
-    def short_name(self, name):
-        if not name:
-            return ''
-        if name.startswith('('):
-            name = name[name.find(')') + 2:]
-        if '(' in name:
-            name = name[:name.find('(') - 1] + name[name.find(')') + 1:]
-        name = name.replace(';', ' ')
-        if name.startswith('-'):
-            name = name[1:]
-        if name.endswith('/'):
-            name = name[:-1]
-        if name.endswith('-'):
-            name = name[:-1]
-        name = name.strip().replace('*', '')
-        return name
-
-    def icon_name(self, name):
-        if not name:
-            return ['']
-        name = mbdata.paren_re.sub(' ', name).replace('*', '')
-
-        def mangle_line(n):
-            if n.startswith('-'):
-                n = name[1:]
-            if n.endswith('/'):
-                n = n[:-1]
-            return n.strip()
-
-        return [mangle_line(n) for n in name.split(';')]
-
-    def default_id(self, id):
-        id_m = id_re.match(id)
-        if not id_m:
-            return id_m
-        return id_m.group('a').upper() + '-' + id_m.group('d')
 
     def fetch_castings_by_category(self, page_id, category, verbose=False):
         wheres = [
@@ -633,32 +583,34 @@ class DBHandler(object):
     # - casting_related
 
     def fetch_casting_relateds(self, mod_id=None, rel_id=None, section_id=None, flags=0, verbose=False):
-        wheres = ["casting_related.related_id=base_id.id"]
-        if mod_id:
-            wheres.append(f"casting_related.model_id='{mod_id}'")
-        if rel_id:
-            wheres.append(f"casting_related.related_id='{rel_id}'")
-        if section_id:
-            wheres.append(f"casting_related.section_id='{section_id}'")
-        if flags:
-            wheres.append(f"casting_related.flags & {flags}")
+        wheres = [
+            "casting_related.related_id=base_id.id",
+            f"casting_related.model_id='{mod_id}'" if mod_id else '',
+            f"casting_related.related_id='{rel_id}'" if rel_id else '',
+            f"casting_related.section_id='{section_id}'" if section_id else '',
+            f"casting_related.flags & {flags}" if flags else '',
+        ]
         return self.fetch('casting_related,base_id', where=wheres, tag='CastingRelated', verbose=verbose)
 
     def fetch_casting_related_models(self, section_id=None):
         # select * from casting_related left join base_id as m on (casting_related.model_id=m.id) left join base_id
         # as r on (casting_related.related_id=r.id) where casting_related.model_id='MB952';
-        wheres = []
-        if section_id:
-            wheres.append(f"casting_related.section_id='{section_id}'")
-        left_joins = [("base_id as m", "casting_related.model_id=m.id")]
-        left_joins += [("base_id as r", "casting_related.related_id=r.id")]
-        return self.fetch('casting_related', where=wheres, left_joins=left_joins, tag='CastingRelateds')
+        cols = (
+            self.make_columns('casting_related') +
+            self.make_columns('base_id', 'm') + self.make_columns('base_id', 'r'))
+        wheres = [
+            f"casting_related.section_id='{section_id}'" if section_id else '',
+        ]
+        left_joins = [("base_id as m", "casting_related.model_id=m.id"),
+                      ("base_id as r", "casting_related.related_id=r.id")]
+        return self.fetch('casting_related', where=wheres, columns=cols,
+                          left_joins=left_joins, tag='CastingRelateds')
         # return self.fetch('casting_related,base_id m,base_id r', where="casting_related.related_id=r.id and
         # casting_related.model_id=m.id", tag='CastingRelateds', verbose=True)
 
     def fetch_casting_related_compares(self, section_id=None):
         columns = ['cr.id', 'cr.model_id', 'cr.related_id', 'cr.section_id', 'cr.picture_id', 'cr.description',
-                   'c1.rawname', 'c2.rawname', 'c1.first_year', 'c2.first_year']
+                   'cr.compare_id', 'c1.rawname', 'c2.rawname', 'c1.first_year', 'c2.first_year']
         where = 'cr.model_id=c1.id'
         if section_id:
             where += f" and cr.section_id='{section_id}'"
@@ -672,14 +624,14 @@ class DBHandler(object):
 
     def update_casting_related(self, val):
         if val['id']:
-            # useful.write_message('upd', val, '<br>')
+            # useful.msg.write('upd', val, '<br>')
             self.write('casting_related', values=val, where=f"id={val['id']}", tag='UpdateCastingRelatedU',
                        verbose=True)
         else:
             if 'id' in val:
                 del val['id']
-            # useful.write_message('new', val, '<br>')
-            # useful.write_message(self.write('casting_related', values=val, newonly=True, tag='UpdateCastingRelatedN',
+            # useful.msg.write('new', val, '<br>')
+            # useful.msg.write(self.write('casting_related', values=val, newonly=True, tag='UpdateCastingRelatedN',
             #                                   verbose=True))
 
     def add_casting_related(self, values):
@@ -714,11 +666,11 @@ class DBHandler(object):
             f"select '{new_mod_id}', attribute_name, definition, title, flags from attribute "
             f"where mod_id='{old_mod_id}'")
 
-    def update_attribute_for_mod(self, mod_id, attr_name):
-        rec = {"mod_id": mod_id, "attribute_name": attr_name,
-               "title": attr_name.replace('_', ' ').title(), "definition": 'varchar(64)'}
-        return self.write("attribute", values=rec, where={"mod_id": mod_id, "attribute_name": attr_name},
-                          modonly=True, tag='UpdateAttrForMod')
+    # def update_attribute_for_mod(self, mod_id, attr_name):
+    #     rec = {"mod_id": mod_id, "attribute_name": attr_name,
+    #            "title": attr_name.replace('_', ' ').title(), "definition": 'varchar(64)'}
+    #     return self.write("attribute", values=rec, where={"mod_id": mod_id, "attribute_name": attr_name},
+    #                       modonly=True, tag='UpdateAttrForMod')
 
     def insert_attribute(self, mod_id, attr_name):
         rec = {"mod_id": mod_id, "attribute_name": attr_name,
@@ -728,7 +680,8 @@ class DBHandler(object):
     # - attribute_picture
 
     def fetch_attribute_pictures(self, mod_id):
-        ret = self.fetch('attribute_picture', left_joins=[('attribute', 'attribute.id=attribute_picture.attr_id ')],
+        ret = self.fetch('attribute_picture', columns=self.make_columns('attribute,attribute_picture'),
+                         left_joins=[('attribute', 'attribute.id=attribute_picture.attr_id ')],
                          where=f"attribute_picture.mod_id='{mod_id}'", tag='AttributePictures')
         return ret
 
@@ -736,6 +689,7 @@ class DBHandler(object):
         left_joins = [("base_id", "attribute_picture.mod_id=base_id.id")]
         left_joins += [("casting", "attribute_picture.mod_id=casting.id")]
         ret = self.fetch('attribute_picture',
+                         columns=self.make_columns('attribute_picture,base_id,casting'),
                          where=f"attribute_picture.attr_type='{attr_type}'",
                          left_joins=left_joins, order=order,
                          tag='AttributePicturesByType')
@@ -768,7 +722,7 @@ class DBHandler(object):
     def fetch_variations(self, mod_id, nodefaults=False):
         vsrecs = self.fetch('variation_select,category', where=[
             f"mod_id='{mod_id}'", "variation_select.category=category.id"], tag='VarVS')
-        varrecs = self.fetch('variation', where=[f"variation.mod_id='{mod_id}'"], tag='Variations')
+        varrecs = self.fetch('variation', where=f"variation.mod_id='{mod_id}'", tag='Variations')
         # "variation.category=category.id",  # needs to be a left join
         detrecs = self.fetch_details(mod_id, nodefaults=nodefaults)
         for varrec in varrecs:
@@ -798,9 +752,8 @@ class DBHandler(object):
 
     def fetch_variation_dates(self, yr=None):
         where = f"date like '{yr}%'" if yr else ''
-        # turn this into a fetch
-        return self.dbi.select('variation', cols=['date', 'count(*)'], where=where, group='date', order='date',
-                               tag='VariationDates')
+        return self.fetch('variation', columns=['date', 'count(*)'], where=where, group='date', order='date',
+                          tag='VariationDates')
 
     def fetch_variation(self, mod_id, var):
         varrecs = self.fetch('variation', where=f"mod_id='{mod_id}' and var='{var}'", tag='Variation')
@@ -823,32 +776,31 @@ class DBHandler(object):
         return varrec, detrecs
 
     def fetch_variation_query(self, varsq, castingq=None, castinglist=None, codes=None):
-        wheres = ['v.mod_id=casting.id', 'casting.id=base_id.id']
         if not codes:
             return list()  # ha-ha
-        if '2' not in codes:
-            wheres.append(f'(v.flags & {config.FLAG_MODEL_CODE_2})=0')
-        if '1' not in codes:
-            wheres.append(f'(v.flags & {config.FLAG_MODEL_CODE_2})!=0')
+        wheres = [
+            'v.mod_id=casting.id', 'casting.id=base_id.id',
+            f'(v.flags & {config.Flag.MODEL_CODE_2})=0' if '2' not in codes else '',
+            f'(v.flags & {config.Flag.MODEL_CODE_2})!=0' if '1' not in codes else '',
+        ]
         args = list()
         cols = ['base_id.id', 'base_id.rawname', 'v.mod_id', 'v.var', 'v.date', 'v.text_description', 'v.text_base',
                 'v.text_body', 'v.text_interior', 'v.text_wheels', 'v.text_windows', 'v.text_with', 'v.text_text',
                 'v.picture_id', 'v.manufacture', 'v.logo_type', 'v.variation_type']
         for key in varsq:
             wheres.extend([f"v.{key} like %s" for x in varsq[key]])
-            args.extend([f"%%{x}%%" for x in varsq[key]])
+            args.extend([f"%%{x}%%" for x in varsq[key]])  # suss
         if castingq:
             for key in castingq:
                 if key == 'rawname':
                     wheres.extend([f"base_id.{key} like %s" for x in castingq[key]])
                 else:
                     wheres.extend([f"casting.{key} like %s" for x in castingq[key]])
-                args.extend([f"%%{x}%%" for x in castingq[key]])
+                args.extend([f"%%{x}%%" for x in castingq[key]])  # suss
         if castinglist:
-            idlist = [f'"{x}"' for x in castinglist]
-            wheres.append(f"v.mod_id in ({','.join(idlist)})")
+            wheres.append(f"v.mod_id in {self.make_db_list(castinglist)}")
         # turn this into a fetch
-        varrecs = self.dbi.select('variation v,casting,base_id', cols=cols, where=' and '.join(wheres), args=args,
+        varrecs = self.dbi.select('variation v,casting,base_id', cols=cols, where=self.make_where(wheres), args=args,
                                   tag='VariationQuery')
         return varrecs
 
@@ -859,37 +811,26 @@ class DBHandler(object):
                 'v.variation_type']
         wheres.append(f'casting.id="{mod_id}"')
         wheres.append(f'v.var="{var_id}"')
-        # turn this into a fetch
-        varrecs = self.dbi.select('variation v,casting,base_id', cols=cols, where=' and '.join(wheres),
-                                  tag='VariationIdQuery')
+        varrecs = self.fetch('variation v,casting,base_id', columns=cols, where=wheres,
+                             tag='VariationIdQuery')
         return varrecs
 
     def fetch_variation_by_select(self, mod_id=None, ref_id=None, sec_id="", ran_id="", category=None, verbose=False):
         cols = ['v.mod_id', 'v.text_description', 'v.picture_id', 'v.var', 'v.date',
                 'vs.ref_id', 'vs.sec_id', 'vs.ran_id', 'vs.category', 'b.id', 'b.rawname']
         table = "variation_select vs"
-        wheres = []
-        if mod_id:
-            wheres.append(f"vs.mod_id='{mod_id}'")
-        if ref_id:
-            wheres.append(f"vs.ref_id='{ref_id}'")
-        if sec_id:
-            if isinstance(sec_id, str):
-                wheres.append(f"vs.sec_id='{sec_id}'")
-            else:
-                sec_id = ','.join([f"'{x}'" for x in sec_id])
-                wheres.append(f"vs.sec_id in ({sec_id})")
-            if ran_id:
-                if isinstance(ran_id, str):
-                    wheres.append(f"vs.ran_id='{ran_id}'")
-                else:
-                    ran_id = ','.join([f"'{x}'" for x in ran_id])
-                    wheres.append(f"vs.ran_id in ({ran_id})")
-        if category:
-            wheres.append(f"vs.category='{category}'")
+        where_ran = "(vs.ran_id=''" + (f" or ({self.make_in('vs.ran_id', ran_id)})" if sec_id and ran_id else '') + ')'
+        wheres = [
+            f"vs.mod_id='{mod_id}'" if mod_id else '',
+            f"vs.ref_id='{ref_id}'" if ref_id else '',
+            f"vs.category='{category}'" if category else '',
+            (f"vs.sec_id='{sec_id}'" if isinstance(sec_id, str) else
+             f"vs.sec_id in {self.make_db_list(sec_id)}") if sec_id else '',
+            f"{where_ran}",
+        ]
         table += " left join variation v on vs.mod_id=v.mod_id and vs.var_id=v.var left join base_id b on b.id=v.mod_id"
         # turn this into a fetch
-        return self.dbi.select(table, cols=cols, where=' and '.join(wheres), verbose=verbose, tag='VarBySelect')
+        return self.dbi.select(table, cols=cols, where=self.make_where(wheres), verbose=verbose, tag='VarBySelect')
 
     def fetch_variations_by_plant(self, mod_id, plant, verbose=False):
         cols = ['v.mod_id', 'v.date', 'v.text_description', 'v.picture_id', 'v.var', 'v.manufacture']
@@ -905,10 +846,10 @@ class DBHandler(object):
         cols += self.make_columns('variation_select', 'vs')
         cols += self.make_columns(tabs=['casting', 'base_id'])
         table = "variation_select vs"
-        where = f"vs.category='{category}'"
         table += " left join variation v on vs.mod_id=v.mod_id and vs.var_id=v.var"
         table += " left join casting on vs.mod_id=casting.id"
         table += " left join base_id on vs.mod_id=base_id.id"
+        where = f"vs.category='{category}'"
         # turn this into a fetch
         return self.dbi.select(table, cols=cols, where=where, verbose=verbose, tag='VarsByVSCat')
 
@@ -917,9 +858,9 @@ class DBHandler(object):
         cols = ['v.mod_id', 'v.text_description', 'v.picture_id', 'v.var', 'v.date', 'v.category']
         cols += self.make_columns(tabs=['casting', 'base_id'])
         table = "variation v"
-        where = f"category like '%{category}%'"
         table += " left join casting on v.mod_id=casting.id"
         table += " left join base_id on v.mod_id=base_id.id"
+        where = f"category like '%{category}%'"
         # turn this into a fetch
         return self.dbi.select(table, cols=cols, where=where, verbose=verbose, tag='VarsByCat')
 
@@ -939,6 +880,10 @@ class DBHandler(object):
     def fetch_variation_random(self):  # fun
         rec = self.fetch('variation', columns=['mod_id', 'var'], order='rand()', one=True, tag='VarRandom')
         return rec['mod_id'], rec['var']
+
+    def fetch_variations_count(self):
+        rec = self.fetch('variation', columns=["count(*) as count"], tag='VarCount', one=True)
+        return rec
 
     def insert_variation(self, mod_id, var_id, attributes={}, verbose=False):
         cols = self.get_table_data('variation').columns
@@ -979,30 +924,28 @@ class DBHandler(object):
     # - variation_select
 
     def fetch_variation_selects_for_ref(self, ref_id, sec_id='', ran_id=''):
-        wheres = [f"ref_id='{ref_id}'"]
-        if sec_id:
-            wheres.append(f"sec_id='{sec_id}'")
-            if ran_id:
-                wheres.append(f"ran_id='{ran_id}'")
+        wheres = [
+            f"ref_id='{ref_id}'",
+            f"sec_id='{sec_id}'" if sec_id else '',
+            f"ran_id='{ran_id}'" if sec_id and ran_id else '',
+        ]
         return self.fetch('variation_select', where=wheres, tag='VariationSelectsForRef')
 
     def fetch_variation_selects(self, mod_id=None, var_id=None, ref_id=None, sec_id=None, ran_id=None, category=None,
                                 bare=False):
-        wheres = []
-        if mod_id:
-            wheres.append(f"variation_select.mod_id='{mod_id}'")
-            if var_id:
-                wheres.append(f"variation_select.var_id='{var_id}'")
-        if ref_id:
-            wheres.append(f"variation_select.ref_id='{ref_id}'")
-            if sec_id:
-                wheres.append(f"variation_select.sec_id='{sec_id}'")
-                if ran_id:
-                    wheres.append(f"variation_select.ran_id='{ran_id}'")
-        if category:
-            wheres.append(f"variation_select.category='{category}'")
+        wheres = [
+            f"variation_select.mod_id='{mod_id}'" if mod_id else '',
+            f"variation_select.var_id='{var_id}'" if mod_id and var_id else '',
+            f"variation_select.ref_id='{ref_id}'" if ref_id else '',
+            f"variation_select.sec_id='{sec_id}'" if ref_id and sec_id else '',
+            f"variation_select.ran_id='{ran_id}'" if ref_id and sec_id and ran_id else '',
+            f"variation_select.category='{category}'" if category else '',
+        ]
         left_joins = [("category", "variation_select.category=category.id")]
+        cols = self.make_columns('variation_select,category')
         if not bare:
+            cols += self.make_columns('page_info,section,pack,base_id,lineup_model,publication')
+            cols += self.make_columns('base_id', 'pub')
             left_joins += [
                 ("page_info", "variation_select.ref_id=page_info.id"),
                 ("section", "variation_select.ref_id=section.page_id and variation_select.sec_id=section.id"),
@@ -1014,12 +957,14 @@ class DBHandler(object):
                 ("publication", "variation_select.sec_id=publication.id"), ("base_id as pub", "pub.id=publication.id")]
         return self.depref(
             'variation_select',
-            self.fetch('variation_select', left_joins=left_joins, where=wheres, tag='VariationSelects', verbose=0))
+            self.fetch('variation_select', columns=cols,
+                       left_joins=left_joins, where=wheres, tag='VariationSelects', verbose=0))
 
     def fetch_variation_select_counts(self, mod_id=None, by_ref=False):
-        wheres = ['variation_select.category=category.id']
-        if mod_id:
-            wheres += [f"variation_select.mod_id='{mod_id}'"]
+        wheres = [
+            'variation_select.category=category.id',
+            f"variation_select.mod_id='{mod_id}'" if mod_id else '',
+        ]
         columns = ['variation_select.mod_id', 'variation_select.ref_id', 'variation_select.category', 'count(*)',
                    'category.name', 'category.flags']
         group_by = 'variation_select.category,variation_select.ref_id' if by_ref else 'variation_select.category'
@@ -1036,7 +981,8 @@ class DBHandler(object):
         where = [f'ref_id="{ref_id}"']
         if sec_id:
             where.append(f'sec_id="{sec_id}"')
-        return self.fetch('variation_select', where=where, left_joins=left_joins, tag='VarSelByRef')
+        return self.fetch('variation_select', where=where, columns=self.make_columns('variation_select,variation,base_id'),
+                          left_joins=left_joins, tag='VarSelByRef')
 
     def update_variation_selects_for_variation(self, mod_id, var_id, ref_ids):
         o_vs = self.depref('variation_select',
@@ -1143,6 +1089,9 @@ class DBHandler(object):
             mvars[det['var_id']][det['attribute_name']] = det['description']
         return mvars
 
+    def fetch_details_bare(self, where=None):
+        return self.fetch('detail', where=where, tag='DetailsBare')
+
     def update_detail(self, values, where, verbose=False):
         return self.write('detail', values=values, where=self.make_where(where), verbose=verbose, tag='UpdateDet')
         # modonly=True,
@@ -1189,11 +1138,10 @@ class DBHandler(object):
     # - casting_make
 
     def fetch_casting_makes(self, mod_id, verbose=False):
-        wheres = [
-            f'casting_make.casting_id="{mod_id}"',
-        ]
+        wheres = [f'casting_make.casting_id="{mod_id}"']
         left_joins = [('vehicle_make', 'vehicle_make.id=casting_make.make_id')]
-        return self.fetch('casting_make', where=wheres, left_joins=left_joins, tag='CastingMakes', verbose=verbose)
+        return self.fetch('casting_make', where=wheres, columns=self.make_columns('casting_make,vehicle_make'),
+                          left_joins=left_joins, tag='CastingMakes', verbose=verbose)
 
     def fetch_casting_makes_list(self, verbose=False):
         # left_joins = [('vehicle_make', 'vehicle_make.id=casting_make.make_id')]
@@ -1218,19 +1166,26 @@ class DBHandler(object):
     # - vehicle_type
 
     def fetch_vehicle_types(self):
-        return self.fetch('vehicle_type', tag='VehicleTypes')
+        return self.depref('vehicle_type', self.fetch('vehicle_type', tag='VehicleTypes'))
 
     # - counter
 
     def fetch_counter(self, page_id):
-        return self.fetch('counter', where=f"id='{page_id}'", tag='Counter')
+        return self.depref('counter', self.fetch('counter', where=f"id='{page_id}'", one=True, tag='Counter'))
 
     def fetch_counters(self, where=None, columns=None, group=None, order=None):
         return self.fetch('counter', columns=columns, where=where, group=group, order=order, tag='Counters')
 
-    def set_counter(self, page_id, new_count):
-        return self.write('counter', values={'id': page_id, 'value': new_count}, where=f"id='{page_id}'",
-                          modonly=True, tag='SetCounter')
+    def fetch_health(self):
+        return self.fetch('counter', columns=['id', 'health'], where="not health=0", tag='FetchHealth')
+
+    def set_counter(self, page_id, new_count, health=None, timestamp=None):
+        values = {'id': page_id, 'value': new_count}
+        if timestamp:
+            values['timestamp'] = timestamp
+        if health is not None:
+            values['health'] = health
+        return self.write('counter', values=values, where=f"id='{page_id}'", modonly=True, tag='SetCounter')
 
     def delete_counter(self, page_id):
         where = {'id': page_id}
@@ -1244,7 +1199,9 @@ class DBHandler(object):
         return self.write('counter', values={'health': 0}, modonly=True, tag='ClearHealth')
 
     def increment_counter(self, page_id, tag='Count'):
-        self.dbi.count(page_id, tag=tag)
+        return self.raw_execute(
+            f"insert buser.counter (id, value, timestamp) values ('{page_id}', 0, now()) on duplicate key "
+            "update value=value+1, timestamp=now()")
 
     # - lineup_model
 
@@ -1254,13 +1211,11 @@ class DBHandler(object):
     def fetch_lineup_models_bare(self, year=None, region=None, verbose=False):
         cols = self.make_columns('lineup_model')
         table = "lineup_model"
-        wheres = []
-        if region:
-            wheres += [f'region="{region}"']
-        if year:
-            wheres += [f'year={year}']
-        # turn this into a fetch
-        return self.dbi.select(table, cols=cols, where=' and '.join(wheres), verbose=verbose, tag='BareLineupModels')
+        wheres = [
+            f'region="{region}"' if region else '',
+            f'year={year}' if year else '',
+        ]
+        return self.fetch(table, columns=cols, where=wheres, verbose=verbose, tag='BareLineupModels')
 
     def fetch_simple_lineup_models(self, year='', region='', base_id='', verbose=False):
         cols = list()
@@ -1274,32 +1229,27 @@ class DBHandler(object):
         table = "lineup_model"
         table += " left join base_id on base_id.id=lineup_model.mod_id"
         table += " left join casting on casting.id=lineup_model.mod_id"
-        wheres = list()
-        if isinstance(region, list) and region:
-            wheres.append("lineup_model.region in (" + ','.join(["'" + x + "'" for x in region]) + ')')
-        if year:
-            wheres.append(f"lineup_model.year='{year}'")
-        if base_id:
-            wheres.append(f"lineup_model.base_id='{base_id}'")
+        wheres = [
+            f"lineup_model.region in {self.make_db_list(region)}" if isinstance(region, list) and region else '',
+            f"lineup_model.year='{year}'" if year else '',
+            f"lineup_model.base_id='{base_id}'" if base_id else '',
+        ]
         # turn this into a fetch
-        return self.dbi.select(table, cols=cols, where=' and '.join(wheres), verbose=verbose, tag='SimpleLineupModels')
+        return self.dbi.select(table, cols=cols, where=self.make_where(wheres), verbose=verbose, tag='SimpleLineupModels')
 
     def fetch_lineup_models(self, year='', region=''):
-        cols = self.make_columns('lineup_model')
-        cols += self.make_columns('base_id')
-        cols += self.make_columns('casting')
-        cols += self.make_columns('pack')
-        cols += self.make_columns('publication')
-        cols += self.make_columns('page_info')
-        table = "lineup_model"
-        table += " left join base_id on base_id.id=lineup_model.mod_id"
-        table += " left join casting on casting.id=lineup_model.mod_id"
-        table += " left join pack on pack.id=lineup_model.mod_id"
-        table += " left join publication on publication.id=lineup_model.mod_id"
-        table += " left join page_info on page_info.id=lineup_model.mod_id"
+        cols = self.make_columns('lineup_model,base_id,casting,pack,publication,page_info')
+        table = (
+            "lineup_model"
+            " left join base_id on base_id.id=lineup_model.mod_id"
+            " left join casting on casting.id=lineup_model.mod_id"
+            " left join pack on pack.id=lineup_model.mod_id"
+            " left join publication on publication.id=lineup_model.mod_id"
+            " left join page_info on page_info.id=lineup_model.mod_id"
+        )
         wheres = list()
         if isinstance(region, list) and region:
-            wheres.append("lineup_model.region in (" + ','.join(["'" + x + "'" for x in region]) + ')')
+            wheres.append(f"lineup_model.region in {self.make_db_list(region)}")
         elif region:
             wheres.append(f"lineup_model.region='{region}'")
         if year:
@@ -1309,40 +1259,42 @@ class DBHandler(object):
             table += " left join variation v on vs.mod_id=v.mod_id and vs.var_id=v.var"
             wheres.append(f"lineup_model.year='{year}'")
         # turn this into a fetch
-        return self.dbi.select(table, cols=cols, where=' and '.join(wheres), tag='LineupModels')
+        return self.make_line_items(self.dbi.select(table, cols=cols, where=self.make_where(wheres), tag='LineupModels'))
 
     def fetch_lineup_models_by_rank(self, rank, syear, eyear):
-        cols = self.make_columns('lineup_model')
-        cols += self.make_columns('base_id')
-        cols += self.make_columns('casting')
+        cols = self.make_columns('lineup_model,base_id,casting')
         cols.extend(['v.text_description', 'v.picture_id', 'v.var', 'vs.ref_id', 'vs.sec_id'])
         table = "base_id,casting,lineup_model"
         table += " left join variation_select vs on vs.ref_id=lineup_model.page_id and vs.mod_id=lineup_model.mod_id"
         table += " left join variation v on vs.mod_id=v.mod_id and vs.var_id=v.var"
-        where = f"lineup_model.number={rank}"
-        where += f" and lineup_model.year>={syear}"
-        where += f" and lineup_model.year<={eyear}"
-        where += " and casting.id=lineup_model.mod_id"
-        where += " and base_id.id=casting.id"
+        wheres = [
+            f"lineup_model.number={rank}",
+            f"lineup_model.year>={syear}",
+            f"lineup_model.year<={eyear}",
+            "casting.id=lineup_model.mod_id",
+            "base_id.id=casting.id",
+        ]
         # turn this into a fetch
-        return self.dbi.select(table, cols=cols, where=where, tag='LineupModelsByRank')
+        return self.dbi.select(table, cols=cols, where=self.make_where(wheres), tag='LineupModelsByRank')
 
     def fetch_lineup_years(self):
         # turn this into a fetch
-        return self.dbi.select("lineup_model", cols=["year"], group="year", tag='LineupYears')
+        return self.fetch("lineup_model", columns=["year"], group="year", tag='LineupYears')
 
     def fetch_casting_lineups(self, mod_id):
         where = f"lineup_model.mod_id='{mod_id}'"
         left_joins = [('section', 'section.page_id=lineup_model.page_id and section.id=lineup_model.region'),
                       ('page_info', 'page_info.id=lineup_model.page_id')]
-        return self.fetch("lineup_model", left_joins=left_joins, where=where, tag='CastingLineups')
+        return self.fetch("lineup_model", columns=self.make_columns('lineup_model,section,page_info'),
+                          left_joins=left_joins, where=where, tag='CastingLineups')
 
     def fetch_lineup_model(self, where, verbose=None):
-        return self.fetch('lineup_model', where=where, tag='LineupModel', verbose=verbose)
+        if isinstance(where, dict):
+            where = self.make_where(where) + " and lineup_model.page_id=page_info.id and lineup_model.region=section.id"
+        return self.fetch('lineup_model,page_info,section', where=where, tag='LineupModel', verbose=verbose)
 
     def fetch_lineup_model_blisters(self, base_ids):
-        base_id_q = ','.join([f"'{x}'" for x in base_ids])
-        where = [f'lineup_model.base_id in ({base_id_q})',
+        where = [f'lineup_model.base_id in {self.make_db_list(base_ids)}',
                  "lineup_model.page_id=page_info.id",
                  "lineup_model.page_id=section.page_id",
                  "lineup_model.region=section.id"]
@@ -1351,18 +1303,18 @@ class DBHandler(object):
                           tag='LineupModelBlisters')
 
     def insert_lineup_model(self, values, newonly=True):
-        # useful.write_message(values, '<br>')
+        # useful.msg.write(values, '<br>')
         values = self.make_values('lineup_model', values)
         del values['id']
         return self.write('lineup_model', values=values, newonly=newonly, verbose=True, tag='InsertLineupModel')
 
     def update_lineup_model(self, where, values, verbose=False):
-        # useful.write_message(where, values, '<br>')
+        # useful.msg.write(where, values, '<br>')
         return self.write('lineup_model', values=self.make_values('lineup_model', values, 'lineup_model.'),
                           where=self.make_where(where), modonly=True, tag='UpdateLineupModel', verbose=verbose)
 
     def update_lineup_model_values(self, where, values, verbose=False):
-        # useful.write_message(where, values, '<br>')
+        # useful.msg.write(where, values, '<br>')
         return self.write('lineup_model', values=values,
                           where=self.make_where(where), modonly=True, tag='UpdateLineupModelValues', verbose=verbose)
 
@@ -1371,9 +1323,9 @@ class DBHandler(object):
 
     # - region
 
-    def fetch_regions(self):
-        regs = self.fetch('region', tag='Regions')
-        return {x['id']: x['name'] for x in regs}, {x['id']: x['parent'] for x in regs}
+    # def fetch_regions(self):
+    #     regs = self.fetch('region', tag='Regions')
+    #     return {x['id']: x['name'] for x in regs}, {x['id']: x['parent'] for x in regs}
 
     # - matrix_model
 
@@ -1382,8 +1334,13 @@ class DBHandler(object):
         return self.fetch('matrix_model', where=self.make_where(where), one=True, tag='MatrixModel')
 
     def fetch_matrix_model_by_base_id(self, base_id):
-        where = [f"base_id='{base_id}'"]
-        return self.fetch('matrix_model', where=self.make_where(where), one=True, tag='MatrixModeByBaseIdl')
+        where = [
+            f"base_id='{base_id}'", "matrix_model.page_id=page_info.id",
+            f"matrix_model.flags & {config.Flag.MATRIX_MODEL_SECONDARY} = 0",
+            "matrix_model.section_id=section.id",
+        ]
+        return self.fetch('matrix_model,page_info,section', where=self.make_where(where), one=True,
+                          tag='MatrixModelByBaseId')
 
     def fetch_matrix_models(self, page_id=None, section=None):
         where = []
@@ -1396,8 +1353,7 @@ class DBHandler(object):
             self.fetch('matrix_model', where=self.make_where(where), order='display_order', tag='MatrixModels'))
 
     def fetch_matrix_model_blisters(self, base_ids):
-        base_id_q = ','.join([f"'{x}'" for x in base_ids])
-        where = [f'matrix_model.base_id in ({base_id_q})',
+        where = [f'matrix_model.base_id in {self.make_db_list(base_ids)}',
                  "matrix_model.page_id=page_info.id",
                  "matrix_model.page_id=section.page_id",
                  "matrix_model.section_id=section.id"]
@@ -1436,21 +1392,22 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
         table += f" left join variation_select vs on (vs.ref_id='{page_id}'"
         # table += f" or vs.ref_id like '{page_id}.%'"
         table += ") and vs.mod_id=matrix_model.mod_id left join variation v on vs.mod_id=v.mod_id and vs.var_id=v.var"
-        where = "matrix_model.page_id='" + page_id + "'"
-        if section:
-            where += f" and matrix_model.section_id='{section}'"
+        wheres = [
+            f"matrix_model.page_id='{page_id}'",
+            f"matrix_model.section_id='{section}'" if section else '',
+        ]
         # turn this into a fetch
-        return self.dbi.select(table, cols=cols, where=where, order='matrix_model.display_order',
+        return self.dbi.select(table, cols=cols, where=self.make_where(wheres), order='matrix_model.display_order',
                                tag='MatrixModelsVariations')
 
     def fetch_matrix_appearances(self, mod_id):
         wheres = [
-            "page_info.id like 'matrix.%'",
+            "section.page_id like 'matrix.%'",
             "page_info.id=matrix_model.page_id",
             "section.id=matrix_model.section_id",
             f"matrix_model.mod_id='{mod_id}'",
-            f"section.flags & {config.FLAG_PAGE_INFO_HIDDEN} = 0",
-            f"page_info.flags & {config.FLAG_PAGE_INFO_HIDDEN} = 0",
+            f"section.flags & {config.Flag.PAGE_INFO_HIDDEN} = 0",
+            f"page_info.flags & {config.Flag.PAGE_INFO_HIDDEN} = 0",
         ]
         return self.fetch('matrix_model,page_info,section', where=wheres, tag='MatrixAppearances')
 
@@ -1466,7 +1423,8 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
         self.delete('link_line', where=f"id={id}")
 
     def update_link_line(self, rec):
-        return self.write('link_line', values=rec, where=f"id={rec['id']}", modonly=True, tag='UpdateLinkLine')
+        return self.write('link_line', values=rec, where=f"id={rec['id']}", modonly=True, tag='UpdateLinkLine',
+                          verbose=False)
 
     def insert_link_line(self, rec, verbose=False):
         return self.write('link_line', values=rec, newonly=True, tag='InsertLinkLine', verbose=verbose)
@@ -1476,59 +1434,57 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
 
     def fetch_link_line_url(self, url):
         # turn this into a fetch
-        return self.dbi.select('link_line', where=f"url='{url}'", tag='LinkLineURL')
+        return self.fetch('link_line', where=f"url='{url}'", tag='LinkLineURL')
 
     def clear_link_line_statuses(self, page_id=None, section=None, where=None, flags=None, verbose=False):
-        wheres = list()
-        if where:
-            wheres.append(where)
-        if page_id:
-            wheres.append(f"page_id='{page_id}'")
-        if section:
-            wheres.append(f"section_id='{section}'")
-        if flags:
-            wheres.append(f"flags & {flags}")
-        return self.write('link_line', values={'last_status': None}, where=" and ".join(wheres),
+        wheres = [
+            where,
+            f"page_id='{page_id}'" if page_id else '',
+            f"section_id='{section}'" if section else '',
+            f"flags & {flags}" if flags else '',
+        ]
+        return self.write('link_line', values={'last_status': None}, where=wheres,
                           tag='LinkLineStatuses', modonly=True, verbose=verbose)
 
     def fetch_link_lines(self, page_id=None, section=None, where=None, flags=None, not_flags=None, order=None,
                          verbose=False):
-        wheres = list()
-        if where:
-            if isinstance(where, list):
-                wheres.extend(where)
-            else:
-                wheres.append(where)
-        if page_id:
-            wheres.append(f"page_id='{page_id}'")
-        if section:
-            wheres.append(f"section_id='{section}'")
-        if flags:
-            wheres.append(f"flags & {flags}")
-        if not_flags:
-            wheres.append(f"not(flags & {not_flags})")
-        return self.fetch('link_line', where=" and ".join(wheres), order=order, tag='LinkLines', verbose=verbose)
+        wheres = [
+            where,
+            f"page_id='{page_id}'" if page_id else '',
+            f"section_id='{section}'" if section else '',
+            f"flags & {flags}" if flags else '',
+            f"not(flags & {not_flags})" if not_flags else '',
+        ]
+        return self.fetch('link_line', where=wheres, order=order, tag='LinkLines', verbose=verbose)
 
     def fetch_links_single(self, page_id=None):
         columns = ['l1.name', 'l1.url', 'l1.flags', 'l1.page_id', 'l1.associated_link',
                    'l2.name', 'l2.url', 'l2.flags', 'l2.id']
         wheres = [
-            f'not l1.flags & {config.FLAG_LINK_LINE_NEW | config.FLAG_LINK_LINE_HIDDEN}',
+            f'not l1.flags & {config.Flag.LINK_LINE_NEW | config.Flag.LINK_LINE_HIDDEN}',
             'l1.associated_link=l2.id',
+            f"l1.page_id='{page_id}'" if page_id else '',
         ]
-        if page_id:
-            wheres.append(f"l1.page_id='{page_id}'")
-        return self.fetch('link_line l1,link_line l2', columns=columns, where=" and ".join(wheres),
+        return self.fetch('link_line l1,link_line l2', columns=columns, where=wheres,
                           tag='LinksSingle', order="l1.display_order")
 
     def fetch_link_statuses(self, where):
         return self.fetch('link_line', where=where, columns=['last_status', 'count(*)'], group='last_status',
                           tag='LinkStatuses')
 
+    def fetch_link_sections(self):
+        return self.fetch('section,link_line', where='link_line.page_id=section.page_id and link_line.section_id=section.id',
+                          columns=['section.id', 'section.page_id', 'section.name', 'count(*) as count'],
+                          group='section_id,page_id', tag='LinkSecs')
+
     # - blacklist
 
     def fetch_blacklist(self):
         return self.fetch('blacklist', tag='Blacklist')
+
+    def fetch_blacklist_counts(self, where=None):
+        return self.fetch('blacklist', where=self.make_where(where),
+                          columns=['target', 'count(*) c'], tag='BlacklistCounts')
 
     def insert_blacklist(self, target, reason):
         return self.write('blacklist', values={'target': target, 'reason': reason}, newonly=True, tag='InsertBlacklist')
@@ -1540,13 +1496,12 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
             'publication,base_id', where=["base_id.id=publication.id", f"base_id.id='{id}'"], tag='Publication'))
 
     def fetch_publications(self, year=None, country=None, model_type=None, order=None, verbose=False):
-        wheres = ['base_id.id=publication.id']
-        if model_type:
-            wheres.append(f'base_id.model_type="{model_type}"')
-        if year:
-            wheres.append(f'base_id.first_year="{year}"')
-        if country:
-            wheres.append(f'publication.country="{country}"')
+        wheres = [
+            'base_id.id=publication.id',
+            f'base_id.model_type="{model_type}"' if model_type else '',
+            f'base_id.first_year="{year}"' if year else '',
+            f'publication.country="{country}"' if country else '',
+        ]
         return self.fetch('publication,base_id', where=wheres, order=order, tag='Publications', verbose=verbose)
 
     def add_new_publication(self, values):
@@ -1555,19 +1510,21 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
     # - pack
 
     def fetch_pack(self, id, var=''):
-        wheres = [f"pack.id='{id}'", "pack.id=base_id.id"]
-        if var:
-            wheres.append(f"pack.var='{var}'")
-        return self.fetch('pack,base_id', where=wheres, tag='Pack')
+        wheres = [
+            f"pack.id='{id}'", "pack.id=base_id.id",
+            f"pack.var='{var}'" if var else '',
+            "pack.page_id=page_info.id",
+            "pack.section_id=section.id",
+        ]
+        return self.fetch('pack,base_id,page_info,section', where=wheres, tag='Pack')
 
     def fetch_packs(self, page_id='', year='', region=''):
-        wheres = ["base_id.id=pack.id"]
-        if year:
-            wheres.append(f"year='{year}'")
-        if region:
-            wheres.append(f"region='{region}'")
-        if page_id:
-            wheres.append(f"page_id='{page_id}'")
+        wheres = [
+            "base_id.id=pack.id",
+            f"year='{year}'" if year else '',
+            f"region='{region}'" if region else '',
+            f"page_id='{page_id}'" if page_id else '',
+        ]
         return self.fetch('base_id,pack', where=wheres, tag='Packs')
 
     def add_new_pack(self, values, verbose=False):
@@ -1596,10 +1553,6 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
 
     # - pack_model
 
-    def insert_pack_model(self, pack_id):
-        return self.raw_execute("insert into pack_model (pack_id,display_order) "
-                                f"select'{pack_id}', 1+count(*) from pack_model where pack_id='{pack_id}'")
-
     def add_new_pack_models(self, pms, verbose=False):
         for pm in pms:
             self.write('pack_model', values=pm, tag='AddNewPackModels', verbose=verbose)
@@ -1616,8 +1569,8 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
 # where page_info.id='newpage';
 
     def fetch_pack_models(self, pack_id='', pack_var='', page_id='', verbose=False):
-        long_pack_id = pack_id + ('-' + pack_var if pack_var else '')
-        wheres = ["pack_model.pack_id='" + pack_id + "'", "pack_model.pack_var='" + pack_var + "'"]
+        long_pack_id = f"{pack_id}{f'-{pack_var}' if pack_var else ''}"
+        wheres = [f"pack_model.pack_id='{pack_id}'", f"pack_model.pack_var='{pack_var}'"]
         cols = [
             'base_id.id', 'base_id.first_year', 'base_id.flags', 'base_id.model_type', 'base_id.rawname',
             'base_id.description', 'pack_model.id', 'pack_model.mod_id', 'pack_model.pack_id', 'pack_model.pack_var',
@@ -1631,7 +1584,7 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
                  "left join variation_select vs on "
                  f"(vs.ref_id='{page_id}' and vs.sec_id='{long_pack_id}' and vs.mod_id=pack_model.mod_id)")
         froms += " left join variation v on (vs.mod_id=v.mod_id and vs.var_id=v.var)"
-        return self.fetch(froms, columns=cols, where=" and ".join(wheres), tag='PackModels', verbose=verbose)
+        return self.fetch(froms, columns=cols, where=wheres, tag='PackModels', verbose=verbose)
 
     def fetch_pack_model_appearances(self, mod_id):
         wheres = [
@@ -1656,7 +1609,10 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
     # - box_type
 
     def fetch_box_type(self, box_id):
-        return self.fetch('box_type', where={"id": box_id}, tag='BoxTypes')
+        return self.fetch('box_type', where={"id": box_id}, tag='BoxType')
+
+    def fetch_box_types(self):
+        return self.fetch('box_type', tag='BoxTypes')
 
     def fetch_box_type_by_mod(self, mod_id, box_style=None, section_id=None):
         # this sucks so hard
@@ -1666,6 +1622,23 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
         where3 += f' and box_type.section_id="{section_id}"' if section_id else ''
         return (self.fetch('box_type', where=where1 + where3, tag='BoxTypeByMod') +
                 self.fetch('box_type,alias', where=where2 + where3, tag='BoxTypeByModAl'))
+
+    def fetch_box_castings(self, series=None, box_style=None, mod_id=None, section_id=None):
+        wheres = [
+            'casting.id=base_id.id',
+            f"base_id.model_type='{series}'" if series else None,
+            f"box_type.box_type like '{box_style}%'" if box_style else None,
+            f"box_type.mod_id='{mod_id}'" if mod_id else None,
+            f"box_type.section_id='{section_id}'" if section_id else None,
+        ]
+        # casting version
+        fet1 = self.fetch('box_type,casting,base_id', where=[
+            'box_type.mod_id=casting.id'] + wheres, tag='CastingsByBoxC', verbose=0)
+
+        # alias version
+        fet2 = self.fetch('box_type,alias,casting,base_id', where=[
+            'box_type.mod_id=alias.id', 'alias.ref_id=casting.id'] + wheres, tag='CastingsByBoxA', verbose=0)
+        return fet1 + fet2
 
     # - user
 
@@ -1686,8 +1659,8 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
         ret = self.depref('user', self.fetch('user', where=where, args=args, logargs=False, tag='User'))
         return ret[0] if ret else None
 
-    def fetch_users(self):
-        return self.depref('user', self.fetch('user', tag='Users'))
+    def fetch_users(self, where=None):
+        return self.depref('user', self.fetch('user', where=where, tag='Users'))
 
     def login(self, id=None, user_id=None, passwd=None):
         table_name = self.make_tablename('user')
@@ -1708,9 +1681,9 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
     def create_user(self, passwd, vkey, **kwargs):
         table_data = self.get_table_data('user')
         cols = ['vkey', 'flags'] + [x for x in table_data.editable if x in kwargs]
-        vals = [vkey, config.FLAG_USER_NEW] + [kwargs[x] for x in table_data.editable if x in kwargs]
+        vals = [vkey, config.Flag.USER_NEW] + [kwargs[x] for x in table_data.editable if x in kwargs]
         values = dict(zip(cols, vals))
-        values['name'] = values['first_name'] + ' ' + values['last_name']
+        values['name'] = f"{values['first_name']} {values['last_name']}"
         ret = self.write('user', values=values, newonly=True, logargs=False, tag='CreateUser')
         if ret > 0:
             self.update_password(ret, passwd)
@@ -1728,7 +1701,7 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
             if other_user and other_user['buser.id'] != rec_id:
                 return None
         if user['email'] != values['email']:
-            values['flags'] = user['flags'] & ~config.FLAG_USER_VERIFIED
+            values['flags'] = user['flags'] & ~config.Flag.USER_VERIFIED
         self.write('user', values=values, where=f"id={rec_id}", modonly=True, tag='UpdateUser')
 
     def update_password(self, rec_id, passwd):
@@ -1736,7 +1709,7 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
                    logargs=False, tag='UpdatePassword')
 
     def verify_user(self, user_id):
-        return self.update_flags('user', turn_on=config.FLAG_USER_VERIFIED, where={'user_id': user_id},
+        return self.update_flags('user', turn_on=config.Flag.USER_VERIFIED, where={'user_id': user_id},
                                  tag='VerifyUser')
 
     def update_user_last_login(self, user_id):
@@ -1781,9 +1754,9 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
         retval = True
         if token_id:
             self.raw_execute('lock tables buser.token write', tag='InsertToken')
-            ret = self.fetch('token', where={'id': token_id}, tag='InsertToken', verbose=verbose)
+            ret = self.fetch('token', where=f'id="{token_id}"', tag='InsertToken', verbose=verbose)
             if not ret:
-                ret = self.write('token', values={'id': token_id}, newonly=True, tag='InsertToken', verbose=verbose)
+                self.write('token', values={'id': token_id}, newonly=True, tag='InsertToken', verbose=verbose)
             else:
                 retval = False
             self.raw_execute('unlock tables', tag='InsertToken')
@@ -1801,9 +1774,10 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
 
     def fetch_photographer_counts(self, photographer_id=None):
         cols = self.make_columns('photographer') + ['count(*) as count'] + self.make_columns('photo_credit', 'c')
-        wheres = ['photographer.id=photo_credit.photographer_id', 'c.id=photographer.example_id']
-        if photographer_id:
-            wheres.append(f'photo_credit.photographer_id="{photographer_id}"')
+        wheres = [
+            'photographer.id=photo_credit.photographer_id', 'c.id=photographer.example_id',
+            f'photo_credit.photographer_id="{photographer_id}"' if photographer_id else '',
+        ]
         rows = self.fetch('photographer,photo_credit,photo_credit c', where=wheres,
                           columns=cols, group='photo_credit.photographer_id', tag='PhotographerCounts')
         return self.depref('photographer', rows)
@@ -1822,7 +1796,7 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
         if '.' in name:
             name = name[:name.find('.')]
         if suffix:
-            name += '-' + suffix
+            name += f'-{suffix}'
         return self.fetch('photo_credit,photographer',
                           where=['photo_credit.photographer_id=photographer.id', f'photo_credit.path="{path}"',
                                  f'photo_credit.name="{name}"'],
@@ -1836,18 +1810,17 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
         if '.' in name:
             name = name[:name.find('.')]
         if suffix:
-            name += '-' + suffix
-        wheres = ['photo_credit.photographer_id=photographer.id']
-        if path:
-            wheres.append(f'photo_credit.path="{path}"')
-        if name:
-            wheres.append(f'photo_credit.name="{name}"')
-        if photographer_id:
-            wheres.append(f'photo_credit.photographer_id="{photographer_id}"')
+            name += f'-{suffix}'
+        wheres = [
+            'photo_credit.photographer_id=photographer.id',
+            f'photo_credit.path="{path}"' if path else '',
+            f'photo_credit.name="{name}"' if name else '',
+            f'photo_credit.photographer_id="{photographer_id}"' if photographer_id else '',
+        ]
         return self.fetch('photo_credit,photographer', where=wheres, tag='PhotoCredits', verbose=verbose)
 
     def fetch_photo_credits_page(self, photographer_id='', pagesize=100, page=0, verbose=False):
-        # useful.write_comment('fetch_photo_credits_page', photographer_id, pagesize, page, verbose)
+        # useful.msg.comment('fetch_photo_credits_page', photographer_id, pagesize, page, verbose)
         wheres = [f'photo_credit.photographer_id="{photographer_id}"']
         return self.fetch('photo_credit', where=wheres, order='path,name', limit=(page * pagesize, pagesize,),
                           tag='PhotoCreditPage', verbose=verbose)
@@ -1881,7 +1854,7 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
             if '.' in name:
                 name = name[:name.find('.')]
             if suffix:
-                name += '-' + suffix
+                name += f'-{suffix}'
             path = path.lower()
             name = name.lower()
             if photographer_id:
@@ -1903,6 +1876,7 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
                     'path': path,
                     'name': name})
                 return self.delete('photo_credit', where=where, tag='DeletePhotoCredit', verbose=verbose)
+        return 'no path or name'
 
     def rename_photo_credit(self, pdir, old_name, new_name):
         return self.write(
@@ -1963,14 +1937,12 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
         return self.fetch('mbusa', where={'id': entry_id}, tag='MBUSAEntry')
 
     def fetch_mbusa_entries(self, mod_id=None, var_id=None, date=None):
-        wheres = []
-        if date:
-            wheres.append(f'date="{date}"')
-        if mod_id:
-            wheres.append(f'mod_id="{mod_id}"')
-            if var_id:
-                wheres.append(f'var_id="{var_id}"')
-        return self.fetch('mbusa', where=' and '.join(wheres), order='date', tag='MBUSAEntries')
+        wheres = [
+            f'date="{date}"' if date else '',
+            f'mod_id="{mod_id}"' if mod_id else '',
+            f'var_id="{var_id}"' if mod_id and var_id else '',
+        ]
+        return self.fetch('mbusa', where=wheres, order='date', tag='MBUSAEntries')
 
     def fetch_mbusa_dates(self, yr=None):
         where = f"date like '{yr}%'" if yr else ''
@@ -1985,6 +1957,42 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
         ret = self.write('mbusa', values=values, tag='UpdateMBUSAEntry')
         return ret
 
+    # - key_value
+
+    def fetch_key_value(self, page_id, entry_key):
+        wheres = [
+            f'page_id="{page_id}"',
+            f'entry_key="{entry_key}"',
+        ]
+        return self.depref('key_value', self.fetch('key_value', where=wheres, one=True, tag='KeyValue'))
+
+    def fetch_key_values(self, page_id, section_id=None, order='display_order'):
+        wheres = [
+            f'page_id="{page_id}"',
+            f'section_id="{section_id}"' if section_id else '',
+        ]
+        return self.depref('key_value', self.fetch('key_value', where=wheres, order=order, tag='KeyValuePage'))
+
+    # - random_pictures
+
+    def fetch_random_pictures_info(self):
+        return self.fetch('random_pictures', columns=["min(id) as next_id", "count(*) as count"], one=True)
+
+    def fetch_random_pictures_next(self):
+        ret = self.depref('random_pictures', self.fetch('random_pictures', limit=1, one=True))
+        if ret:
+            self.delete('random_pictures', where=f"id={ret['id']}")
+        return ret
+
+    def insert_random_pictures(self, p1, p2, p3, count):
+        self.write('random_pictures', values={'picture_1': p1, 'picture_2': p2, 'picture_3': p3, 'number': count},
+                   newonly=True, tag='InsertRandomPics')
+
+    # - book
+
+    def fetch_book(self, where):
+        return self.fetch('book', where=where, tag="Book")
+
     # - miscellaneous
 
     def fetch_counts(self):
@@ -1996,165 +2004,6 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
                            group='base_id.model_type', tag='CountsVars')
         return self.depref('base_id', rows1), self.depref('base_id', rows2)
 
-    # ----- from mkdesc.py ------------------------------------
-
-    # [?][*=&]attr[^prepend][+append][#default]
-    # ?... = attribute is optional: "no", "-", or missing just omits it.
-    # *attr = value attr
-    # =attr = attr value
-    # &attr = value
-    # @attr1/attr2/attr3 = *attr1, *attr2 if different, else &attr1+attr3 -- not implemented
-    # ^prepend = prepended text
-    # +append = appended text
-    # #default if value is blank
-    # |~ for field splitting - want to figure out a way to do this for wheels
-    def parse_detail_format(self, fmt, deco_type):
-
-        def get_title(attr_name):
-            return self.titles.get(attr_name, {}).get(deco_type, attr_name.replace('_', ' '))
-
-        def opt_split(val, by):
-            return val.split(by, 1) if by in val else (val, '')
-
-        attr_name = ''
-        attr_re = re.compile(r'%\((?P<a>[^)]*)\)s')
-
-        if is_opt := fmt.startswith('?'):
-            fmt = fmt[1:]
-
-        fmt, default = opt_split(fmt, '#')
-        fmt, fmt_append = opt_split(fmt, '+')
-        fmt, fmt_prepend = opt_split(fmt, '^')
-
-        if fmt.startswith('*'):
-            attr_name = fmt[1:]
-            fmt = f'%({attr_name})s {get_title(attr_name)}'
-        elif fmt.startswith('='):
-            attr_name = fmt[1:]
-            fmt = f'{get_title(attr_name)} %({attr_name})s'
-        elif fmt.startswith('&'):
-            attr_name = fmt[1:]
-            fmt = f'%({attr_name})s'
-        elif '%' in fmt:  # raw format
-            # MI818 still needs this, at the least.
-            if attr_m := attr_re.search(fmt):
-                attr_name = attr_m.group('a')
-        else:  # literal string
-            attr_name = None
-        return attr_name, f'{fmt_prepend} {fmt} {fmt_append}'.strip(), default, is_opt
-
-    titles = {'deco': mbdata.deco_types_dict}
-
-    def recalc_description(self, mod_id, showtexts=False, verbose=False):
-        '''Main call to create text_* from format_* and attributes.'''
-        # verbose = showtexts = True
-        useful.verbose = verbose
-        cas_dat = self.get_table_data('casting')
-        var_dat = self.get_table_data('variation')
-        cols = cas_dat.formats
-        casting = self.make_man_item(self.fetch_casting(mod_id, extras=True, tag='Recalc', verbose=verbose))
-        varign = var_dat.meta + ['vs']
-
-        # I apologize in advance for this function.
-        def fmt_desc(var, casting, field):
-
-            def fmt_detail(fmt):
-
-                def fmt_subdetail(sfmt):
-                    attr_name, sfmt, default, is_opt = self.parse_detail_format(sfmt, var['deco_type'])
-                    if attr_name:
-                        if attr_name not in var:
-                            useful.write_debug_message('!', attr_name)
-                            return attr_name, ''
-                        value = var.get(attr_name)
-                        if not value or (is_opt and (value == 'no' or value == '-')):
-                            return attr_name, default
-                    return attr_name, sfmt
-
-                if fmt[0] == '@':
-                    return [fmt_subdetail(subformat) for subformat in fmt[1:].split('/')]
-                else:
-                    return fmt_subdetail(fmt)[1]
-
-            fmts = [y for y in [fmt_detail(x) for x in casting.get_attr(field, '').split('|') if x] if y]
-            descs = []
-            for fmt in fmts:
-                desc = ''
-                try:
-                    # YES I'm still using '%'!  Hate me if you want.
-                    if isinstance(fmt, str):
-                        desc = fmt % var
-                    elif var[fmt[0][0]] == var[fmt[1][0]]:
-                        desc = fmt[2][1] % var
-                    else:
-                        desc = ', '.join([fmt[0][1] % var, fmt[1][1] % var])
-                except Exception:
-                    useful.write_debug_message('!', field, fmt)
-                if descs and descs[-1] == desc:
-                    continue
-                descs.append(desc.replace('  ', ' '))
-            if showtexts:
-                useful.write_message(' ', field[7:10], ':', descs)
-            return ', '.join(descs)
-
-        # useful.write_comment('recalc casting', casting)
-        for orig_var in self.depref('variation', self.fetch_variations(mod_id)):
-            useful.write_debug_message(var_id := orig_var['var'])
-            var = {}
-            for k, v in orig_var.items():
-                cmps = mbdata.components.get(k, {})
-                v = v or ''
-                if k not in varign:
-                    val = _val = ''
-                    for w in v.split('|'):
-                        t = ''
-                        if '~' in w:
-                            t, w = w.split('~')
-                            t = cmps.get(t, t)
-                        val += (cmps.get('_', '') if val and w else '') + f' {w} {t}'
-                        _val += (cmps.get('_', '') if _val and w else '') + f' {w}'
-                    var[k] = val.strip()
-                    var['_' + k] = _val.strip()
-            self.update_variation(
-                {f'text_{x}': fmt_desc(var, casting, f'format_{x}') for x in cols},
-                {'mod_id': mod_id, 'var': var_id})
-
-    def check_description_formatting(self, mod_id, attrs=None, linesep=''):
-        casting = self.make_man_item(self.fetch_casting(mod_id, extras=True))
-        return self.check_description_formatting_casting(casting, attrs=attrs, linesep=linesep)
-
-    def check_description_formatting_casting(self, casting, attrs=None, linesep=''):
-        cas_cols = ['format_' + x for x in self.get_table_data('casting').formats]
-        var_cols = self.get_table_data('variation').internals
-        attrs = [x['attribute.attribute_name'] for x in (self.fetch_attributes(casting.id) if attrs is None else attrs)]
-        attributes = var_cols + attrs
-        messages = ''
-        retval = False
-        missing = []
-        if not casting.made:
-            return retval, messages, missing
-        for cas_col in cas_cols:
-            if cas_val := casting.get_attr(cas_col):
-                for fmt in cas_val.split('|'):
-                    attr = self.parse_detail_format(fmt, 't')[0]
-                    if attr and (attr[1:] if attr.startswith('_') else attr) not in attributes:
-                        messages += f'{casting.id} ! {cas_col} {fmt} {attr}{linesep}\n'
-                        missing.append(attr)
-                        retval = True
-        for attr in attributes:
-            found = False
-            attr_re = re.compile(r'\b%s\b' % attr)
-            for col in cas_cols[1:]:  # ignore description for this check
-                attr_m = attr_re.search(casting.get_attr(col))
-                if attr_m:
-                    found = True
-                    messages += f'{casting.id} + {attr}{linesep}\n'
-                    break
-            if not found:
-                messages += f'{casting.id} - {attr}{linesep}\n'
-                retval = True
-        return retval, messages, missing
-
     def fetch_tables(self):
         return self.raw_execute('show tables')
 
@@ -2162,6 +2011,7 @@ vs.var_id=v.var where matrix_model.page_id='matrix.codered'
         return self.raw_execute(f'desc {table}')
 
     def preformat_results(self, results):
+        # does anyone know what the hell this ... no, never mind.
         if not results:
             return ''
         lengths = [0] * len(results[0])

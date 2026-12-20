@@ -24,7 +24,7 @@ verbose = False
 def count_tables(pif):
     for tab in pif.dbh.dbi.execute('show tables')[0]:
         cnts = pif.dbh.dbi.execute('select count(*) from ' + tab[0])
-        print("%7d %s" % (cnts[0][0][0], tab[0]))
+        print(f"{cnts[0][0][0]:7} {tab[0]}")
         if pif.switch['v']:
             cols = pif.dbh.dbi.execute('desc ' + tab[0])
             for col in cols[0]:
@@ -37,13 +37,13 @@ def check_schema(pif):
 
 
 def check_schema_db(pif, db):
-    tablelist = pif.dbh.dbi.execute('show tables in {}'.format(db))
+    tablelist = pif.dbh.dbi.execute(f'show tables in {db}')
     for table in tablelist[0]:
         table = table[0]
         print(db, table, ':',)
         table_data = pif.dbh.get_table_data(table)
         if table_data:
-            desc = pif.dbh.dbi.execute('desc {}.{}'.format(db, table))
+            desc = pif.dbh.dbi.execute(f'desc {db}.{table}')
             dbcols = set([x[0] for x in desc[0]])
             ticols = set(table_data.columns + table_data.extra_columns)
             if dbcols != ticols:
@@ -162,20 +162,20 @@ def check_detail(pif):
 def check_base_id(pif):
     ids = pif.dbh.fetch_base_ids()
     for id in ids:
+        # moved to models, method of ManItem
         rn = pif.dbh.icon_name(id['base_id.rawname'])
         if not rn or any([len(x) > 25 for x in rn]):
             print(id['base_id.id'], id['base_id.rawname'], '=>', rn)
         if (id['base_id.first_year'] is None or
                 int(id['base_id.first_year']) < 1947 or int(id['base_id.first_year']) > 2015):
             print(id['base_id.id'], id['base_id.first_year'], 'not in bounds')
-        if id['base_id.model_type'] not in mbdata.model_types:
+        if not mbdata.ModelType.has(id['base_id.model_type']):
             print(id['base_id.id'], id['base_id.model_type'], 'not in list')
-        # small_pic = os.path.join(config.IMG_DIR_MAN, 's_' + id['base_id.id'].lower() + '.jpg')
-        small_pic = os.path.join(*pif.ren.find_image_file(pdir=config.IMG_DIR_MAN, prefix=mbdata.IMG_SIZ_SMALL,
-                                                          fnames=id['base_id.id']))
+        small_pic = os.path.join(*pif.ren.img.find_file(pdir=config.ImgDir.MAN.rel, prefix=mbdata.ImgSiz.SMALL,
+                                                        fnames=id['base_id.id']))
         # if not os.path.exists(small_pic):
         if not small_pic:
-            if not id['base_id.flags'] & config.FLAG_MODEL_NOT_MADE:
+            if not id['base_id.flags'] & config.Flag.MODEL_NOT_MADE:
                 print(id['base_id.id'], 'no pictures', small_pic)
         else:
             pic_size = imglib.get_size(small_pic)
@@ -185,20 +185,17 @@ def check_base_id(pif):
 
 
 def check_attribute_pictures(pif, *filelist):
-    fl = os.listdir('.' + config.IMG_DIR_ADD)
+    fl = os.listdir(config.ImgDir.ADD.rel)
     print(sorted(list(set([x[0] for x in fl if x.endswith('.jpg')]))))
 
     for pref in filelist:
         print(pref)
-        pics = pif.dbh.fetch_attribute_pictures_by_type(pref)
+        pics = pif.dbh.depref('attribute_picture', pif.dbh.fetch_attribute_pictures_by_type(pref))
         for pic in pics:
-            if pic['attribute_picture.picture_id']:
-                pic_name = '{}_{}-{}.jpg'.format(pic['attribute_picture.attr_type'],
-                                                 pic['attribute_picture.mod_id'].lower(),
-                                                 pic['attribute_picture.picture_id'])
+            if pic['picture_id']:
+                pic_name = f"{pic['attr_type']}_{pic['mod_id']}-{pic['picture_id']}.jpg".lower()
             else:
-                pic_name = '{}_{}.jpg'.format(
-                    pic['attribute_picture.attr_type'], pic['attribute_picture.mod_id'].lower())
+                pic_name = f"{pic['attr_type']}_{pic['mod_id']}.jpg".lower()
             if pic_name in fl:
                 fl.remove(pic_name)
             else:
@@ -214,7 +211,7 @@ def check_attribute_pictures(pif, *filelist):
 
 def check_castings(pif):
     # pif.form.set_val('section', 'all')
-    sec_ids = [x['id'] for x in pif.dbh.fetch_sections(where={'page_id': pif.page_id})]
+    sec_ids = [x['id'] for x in pif.dbh.fetch_sections(page_id=pif.page_id)]
     totals = {}
     tags = []
     for sec in sec_ids:
@@ -223,18 +220,18 @@ def check_castings(pif):
         llineup = manf.run_picture_list(pif)
         for ent in llineup['section'][0]['range'][0]['entry']:
             pass
-        disp = ['%-8s' % sec]
+        disp = [f'{sec:-8}']
         for tot in llineup['totals']:
             if tot['tag'] not in tags:
                 tags.append(tot['tag'])
                 totals[tot['tag']] = [0, 0]
             totals[tot['tag']][0] += tot['have']
             totals[tot['tag']][1] += tot['total']
-            disp.extend(['%7d ' % tot['have'], '%7d ' % tot['total']])
+            disp.extend([f'{tot['have']:7} ', f'{tot['total']:7} '])
         print(''.join(disp))
     disp = ['totals  ']
     for tag in tags:
-        disp.extend(['%7d ' % totals[tag][0], '%7d ' % totals[tag][1]])
+        disp.extend([f'{totals[tag][0]:7d} ', f'{totals[tag][1]:7d} '])
     print(''.join(disp))
 
 
@@ -271,7 +268,7 @@ def check_var_vs_categories(pif):
 
 def cat2matrix(pif, cat, page_id):
     # id base_id section_id display_order page_id range_id mod_id flags shown_id name subname description
-    wheres = ["vs.mod_id=v.mod_id", "vs.var_id=v.var", "v.mod_id=b.id", "vs.category='{}'".format(cat)]
+    wheres = ["vs.mod_id=v.mod_id", "vs.var_id=v.var", "v.mod_id=b.id", f"vs.category='{cat}'"]
     seen = set()
     print("base_id|section_id|display_order|page_id|range_id|mod_id|flags|shown_id|name|subname|description")
     fmt = "%s|%s|%2s|%s|%2s|%s|%s|%s|%s|%s|%s"
@@ -410,7 +407,7 @@ def check_photogs(pif):
             creds = pif.dbh.fetch_photo_credits(photographer_id=ph_id)
             if creds:
                 print(ph_id, pif.dbh.write('photographer', values={'example_id': creds[0]['photo_credit.id']},
-                                           where='id="%s"' % ph_id, verbose=True, modonly=True))
+                                           where=f'id="{ph_id}"', verbose=True, modonly=True))
             else:
                 print(ph_id, 'no creds')
 
@@ -488,7 +485,7 @@ def check_man(pif, dn):
     for fn in files:
         try:
             root, ext = os.path.splitext(os.path.basename(fn))
-            if not ext or ext[1:] not in imglib.itypes:
+            if not ext or ext[1:] not in mbdata.ImgType.itypes():
                 continue
             root = root.lower()
             var = ''
@@ -517,38 +514,38 @@ def check_set(pif, dn):
 
 
 checks = {
-    config.IMG_DIR_ACC: check_set,
-    config.IMG_DIR_ADD: check_man,
-    config.IMG_DIR_BLISTER: check_blister,
-    config.IMG_DIR_BOX: check_box,
-    config.IMG_DIR_CAT: None,
-    config.IMG_DIR_PROD_CODE_2: None,
-    config.IMG_DIR_COLL_43: check_package,
-    config.IMG_DIR_PROD_COLL_64: check_package,
-    config.IMG_DIR_MAN_ICON: check_man,
-    config.IMG_DIR_KING: check_man,
-    config.IMG_DIR_LESNEY: check_set,
-    config.IMG_DIR_PROD_LRW: check_package,
-    config.IMG_DIR_PROD_LSF: check_package,
-    config.IMG_DIR_MAN: check_man,
-    config.IMG_DIR_PROD_MWORLD: check_package,
-    config.IMG_DIR_PROD_EL_SEG: check_package,
-    config.IMG_DIR_PROD_MT_LAUREL: check_package,
-    config.IMG_DIR_PROD_PACK: check_package,
-    config.IMG_DIR_PROD_SERIES: check_package,
-    config.IMG_DIR_SKY: None,
-    config.IMG_DIR_PROD_TYCO: check_package,
-    config.IMG_DIR_PROD_UNIV: check_package,
-    config.IMG_DIR_VAR: check_man,
+    config.ImgDir.ACC.top: check_set,
+    config.ImgDir.ADD.top: check_man,
+    config.ImgDir.BLISTER.top: check_blister,
+    config.ImgDir.BOX.top: check_box,
+    config.ImgDir.CAT.top: None,
+    config.ImgDir.PROD_CODE_2.top: None,
+    config.ImgDir.COLL_43.top: check_package,
+    config.ImgDir.PROD_COLL_64.top: check_package,
+    config.ImgDir.MAN_ICON.top: check_man,
+    config.ImgDir.KING.top: check_man,
+    config.ImgDir.LESNEY.top: check_set,
+    config.ImgDir.PROD_LRW.top: check_package,
+    config.ImgDir.PROD_LSF.top: check_package,
+    config.ImgDir.MAN.top: check_man,
+    config.ImgDir.PROD_MWORLD.top: check_package,
+    config.ImgDir.PROD_EL_SEG.top: check_package,
+    config.ImgDir.PROD_MT_LAUREL.top: check_package,
+    config.ImgDir.PROD_PACK.top: check_package,
+    config.ImgDir.PROD_SERIES.top: check_package,
+    config.ImgDir.SKY.top: None,
+    config.ImgDir.PROD_TYCO.top: check_package,
+    config.ImgDir.PROD_UNIV.top: check_package,
+    config.ImgDir.VAR.top: check_man,
 }
 
 
 def check_pictures(pif, *filelist):
     mod_id = filelist.pop(0)
-    targs = [(x, os.stat(x).st_size) for x in sorted(glob.glob('.' + config.IMG_DIR_VAR + '/l_' + mod_id + '-*.*'))]
+    targs = [(x, os.stat(x).st_size) for x in sorted(glob.glob(config.ImgDir.VAR.rel + '/l_' + mod_id + '-*.*'))]
 
     for prefix in filelist:
-        srcs = sorted(glob.glob('./lib/man/' + mod_id + '/' + prefix + '*.*'))
+        srcs = sorted(glob.glob(f'{config.LibDir.MAN.rel}/{mod_id}/{prefix}*.*'))
         srcs = [(x, os.stat(x).st_size) for x in srcs]
         for sf in srcs:
             for tf in targs:
@@ -560,7 +557,7 @@ def check_pictures(pif, *filelist):
 
 
 def check_products(pif):
-    regions = ''.join(mbdata.regionlist).lower()
+    regions = ''.join([x.name.lower() for x in mbdata.Region])
     files = {}
     dirs = {}
     direct_files(pif, regions, files, dirs)
@@ -580,8 +577,8 @@ def direct_files(pif, regions, files, dirs):
     for pg in pif.dbh.fetch_pages(where={'format_type': 'lineup'}, order='id'):
         year = pg['id'][5:]
         dirs[year] = pg['pic_dir']
-        imgs = glob.glob('%s/%s[%s][0-9][0-9].*' % (pg['pic_dir'], year, regions))
-        imgs += glob.glob('%s/%s[%s][0-9][0-9][0-9].*' % (pg['pic_dir'], year, regions))
+        imgs = glob.glob(f'{pg["pic_dir"]}/{year}[{regions}][0-9][0-9].*')
+        imgs += glob.glob(f'{pg["pic_dir"]}/{year}[{regions}][0-9][0-9][0-9].*')
         for im in imgs:
             im = im[len(pg['pic_dir']) + 1:]
             files.setdefault(im[4], dict())
@@ -590,7 +587,7 @@ def direct_files(pif, regions, files, dirs):
 
 
 def indirect_files(pif, regions, files, dirs):
-    for lm in pif.dbh.fetch_simple_lineup_models(region=mbdata.regionlist):
+    for lm in pif.dbh.fetch_simple_lineup_models(region=mbdata.Region.regionlist()):
         if lm['lineup_model.picture_id']:
             year = str(lm['lineup_model.year'])
             region = lm['lineup_model.region'].lower()
@@ -598,10 +595,8 @@ def indirect_files(pif, regions, files, dirs):
             if num in files.get(region, {}).get(year, ['00']):
                 print('hidden image', year, lm['lineup_model.region'], lm['lineup_model.number'],
                       lm['lineup_model.picture_id'])
-            else:
-                imgs = glob.glob('%s/%s.*' % (dirs[year], lm['lineup_model.picture_id']))
-                if imgs:
-                    files[region][year].append(str(num))
+            elif glob.glob(f'{dirs[year]}/{lm['lineup_model.picture_id']}.*'):
+                files[region][year].append(str(num))
 
 
 def collapse(lst):
@@ -676,7 +671,7 @@ options:
 # Decorator for reading data files
 def read_data_file(main_fn):
     def read_dat(fn):
-        dat = open(useful.relpath(config.SRC_DIR, fn + '.dat')).readlines()
+        dat = open(useful.fil.relpath(config.SRC_DIR, fn + '.dat')).readlines()
         dat = [x.strip() for x in dat if x and not x.startswith('#')]
         return main_fn(dat)
     return read_dat
@@ -740,7 +735,7 @@ def check_var_data(pif, id_list):
         print(mod_id, ':', casting.name)
         attrs = pif.dbh.fetch_attributes(mod_id=mod_id, with_global=True)
         for attr in attrs:
-            attr['attribute.visual'] = 1 if (attr['attribute.flags'] & config.FLAG_ATTRIBUTE_VISUAL) else 0
+            attr['attribute.visual'] = 1 if (attr['attribute.flags'] & config.Flag.ATTRIBUTE_VISUAL) else 0
         attr_dict = {x['attribute.attribute_name']: x for x in attrs}
         if casting.baseplate_visible:
             attr_dict['base']['attribute.visual'] = 1
@@ -761,7 +756,7 @@ def check_var_data(pif, id_list):
                 if var['visual_key'] == vk:
                     print(var['var'],)
                     if var['picture_id']:
-                        print('(%s)' % var['picture_id'],)
+                        print(f'({var['picture_id']})', end='')
             print()
 
 
@@ -786,7 +781,7 @@ def check_missing_variations(pif, *filelist):
     for mod in sorted(pif.dbh.fetch_casting_ids()):
         relateds = [x['casting_related.related_id']
                     for x in pif.dbh.fetch_casting_relateds(section_id='single', mod_id=mod)
-                    if x['casting_related.flags'] & config.FLAG_CASTING_RELATED_SHARED] + [mod]
+                    if x['casting_related.flags'] & config.Flag.CASTING_RELATED_SHARED] + [mod]
         num_set = set([num_num(x['variation.var']) for x in pif.dbh.fetch(
             'variation', where="mod_id in (" + ','.join([f'"{x}"' for x in relateds]) + ')', tag='MissingVar')])
         if num_set:
@@ -836,7 +831,7 @@ def photog_counts(pif, photog=None, model_type=None):
             continue
         if not mod.made:
             continue
-        phcred = pif.dbh.fetch_photo_credit(path=config.IMG_DIR_MAN[1:], name=mod_id, verbose=False)
+        phcred = pif.dbh.fetch_photo_credit(path=config.ImgDir.MAN.rel, name=mod_id, verbose=False)
         row = {
             'ID': mod.id,
             'Description': mod.name,
@@ -852,9 +847,9 @@ def photog_counts(pif, photog=None, model_type=None):
             'Wi': ' ',
             'W/': ' ',
         }
-        row.update(varias.check_picture_sizes(config.IMG_DIR_MAN, mod_id + '.jpg', mk_star))
+        row.update(varias.check_picture_sizes(config.ImgDir.MAN.top, mod_id + '.jpg', mk_star))
         credits = {x['photo_credit.name'].lower(): x['photographer.id'] for x in
-                   pif.dbh.fetch_photo_credits_for_vars(path=config.IMG_DIR_VAR[1:], name=mod_id, verbose=False)}
+                   pif.dbh.fetch_photo_credits_for_vars(path=config.ImgDir.VAR.rel, name=mod_id, verbose=False)}
         varlist = pif.dbh.depref('variation', pif.dbh.fetch_variations(mod_id))
         count_var = 0
         count_cred = 0
@@ -862,7 +857,7 @@ def photog_counts(pif, photog=None, model_type=None):
             if var['picture_id']:
                 continue
             var['varsel'] = pif.dbh.fetch_variation_selects(var['mod_id'], var['var'])
-            var['phcred'] = credits.get(('{}-{}'.format(var['mod_id'], var['var'])).lower(), '')
+            var['phcred'] = credits.get(f"{var['mod_id']}-{var['var']}".lower(), '')
             (var['ty_var'], var['is_found'], var['has_de'], var['has_ba'], var['has_bo'], var['has_in'], var['has_wh'],
              var['has_wi'], var['has_wt'], var['has_bt']) = mbmods.calc_var_pics(pif, var)
             if var['ty_var'] in '2fp':
@@ -891,7 +886,7 @@ def photog_counts(pif, photog=None, model_type=None):
                 'ID': var['mod_id'] + '-' + var['var'],
                 'Description': var['text_description'],
                 'Cat': cat,
-                'Ty': mbdata.var_types.get(var['ty_var'], var['ty_var']),
+                'Ty': mbdata.var_type_names.get(var['ty_var'], var['ty_var']),
                 'Cr': var['phcred'],
                 'Pic': var['picture_id'],
                 'De': mk_star(var['has_de']),
@@ -902,11 +897,11 @@ def photog_counts(pif, photog=None, model_type=None):
                 'Wi': mk_star(var['has_wi']),
                 'W/': mk_star(var['has_wt']),
             }
-            row.update(varias.check_picture_sizes(config.IMG_DIR_VAR,
+            row.update(varias.check_picture_sizes(config.ImgDir.VAR.top,
                                                   var['mod_id'] + '-' + var['var'] + '.jpg', mk_star))
-            # for sz in mbdata.image_size_types:
+            # for sz in mbdata.ImgSiz.sizes:
             #     row[sz.upper()] = mk_star(
-            #         os.path.exists(useful.relpath('.', config.IMG_DIR_VAR, sz + '_' + var['mod_id'] + '-' +
+            #         os.path.exists(useful.fil.relpath('.', config.ImgDir.VAR.top, sz + '_' + var['mod_id'] + '-' +
             #                                       var + '.jpg').lower()))
             pif.ren.message(fmt_str.format(row))
 
@@ -940,7 +935,7 @@ def text_list_var_pics(pif, mod_id):
         code2 = False
         core = False
         for vs in var['vs']:
-            if vs['category.flags'] & config.FLAG_MODEL_CODE_2:
+            if vs['category.flags'] & config.Flag.MODEL_CODE_2:
                 code2 = True
             if vs['category.id'] == 'MB':
                 core = True
@@ -954,7 +949,7 @@ def text_list_var_pics(pif, mod_id):
             pid = var['picture_id']
         else:
             continue
-        pic_path = pif.ren.find_image_file(fnames=fn, vars=pid, prefix=mbdata.IMG_SIZ_SMALL)
+        pic_path = pif.ren.img.find_file(fnames=fn, vars=pid, prefix=mbdata.ImgSiz.SMALL)
         pics += 1
         if core:
             cpics += 1
@@ -962,8 +957,8 @@ def text_list_var_pics(pif, mod_id):
             found += 1
             if core:
                 cfound += 1
-    af = '%d/%d' % (found, pics)
-    cf = '%d/%d' % (cfound, cpics)
+    af = f'{found}/{pics}'
+    cf = f'{cfound}/{cpics}'
     if found == pics:
         af = '--'
     if cfound == cpics:
@@ -1036,7 +1031,7 @@ def check_table_data(pif):
     for table in pif.dbh.table_data:
         print(table)
         dats = pif.dbh.dbi.execute('select * from ' + table)[0]
-        cols = pif.dbh.describe(table)
+        cols = pif.dbh.describe(table)   # switch this to table_data.fields
         # types = list()
         for dat in dats:
             ldat = list(dat)

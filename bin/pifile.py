@@ -3,6 +3,7 @@
 import cgi
 import datetime
 import html
+import itertools
 import os
 import sys
 import time
@@ -26,7 +27,7 @@ if os.getenv('REQUEST_METHOD'):  # is this apache?  # pragma: no cover
 # and it sets DOCUMENT_ROOT and SERVER_NAME if this is being run
 # from the command line.  Since those change based on environment,
 # environ.py has not been checked into github.
-import enviro   # noqa
+import enviro  # noqa
 
 
 class BaseForm(object):
@@ -80,6 +81,9 @@ class BaseForm(object):
 
     def __contains__(self, x):
         return self.form.__contains__(x)
+
+    def items(self):
+        return self.form.items()
 
     def set_val(self, key, val):
         self.form[key] = val
@@ -145,10 +149,7 @@ class BaseForm(object):
 
     def get_dir(self, key, defval=''):
         val = self.get_str(key, defval)
-        val = mbdata.dirs.get(val, val)
-        if val.startswith('./'):
-            val = val[2:]
-        return val
+        return config.ImgDir.get_by_short(val, val)
 
     def get_alnum(self, key, defval=''):
         return mbdata.illegal_form_re.sub('', self.get_str(key, defval))
@@ -230,8 +231,8 @@ class BaseForm(object):
 
     def reformat(self, fields, blanks=True):
         if blanks:
-            return '&'.join(['{}={}'.format(x, self.get_str(x)) for x in fields])
-        return '&'.join(['{}={}'.format(x, self.get_str(x)) for x in fields if self.form.get(x)])
+            return '&'.join([f'{x}={self.get_str(x)}' for x in fields])
+        return '&'.join([f'{x}={self.get_str(x)}' for x in fields if self.form.get(x)])
 
     def where(self, cols=None, prefix=""):
         wheres = list()
@@ -263,11 +264,12 @@ class BaseForm(object):
 
     # -- make them forms
 
-    def put_form_start(self, action=None, name=None, method=None, also={}, token=None):
+    def put_form_start(self, action=None, name=None, method=None, enctype=None, also={}, token=None):
         args = f' action="{action}"' if action else ''
         args += f' name="{name}"' if name else ''
         args += f' method="{method}"' if method else ''
-        args += useful.fmt_also(also)
+        args += f' enctype="{enctype}"' if enctype else ''
+        args += useful.fmt.also(also)
         return f'<form{args}>\n' + (self.put_form_token(token) if token else '')
 
     @staticmethod
@@ -279,42 +281,62 @@ class BaseForm(object):
         return f'<input type="hidden" name="{name}" value="{token}">\n'
 
     @staticmethod
-    def put_checkbox(name, options, checked=[], sep='\n'):
-        return ''.join([
-            '<nobr><input type="checkbox" name="{}" value="{}" id="{}"{}> <label for="{}">{}</label></nobr>{}'.format(
-                name, x[0], name + str(x[0]), ' CHECKED' if x[0] in checked else '', name + str(x[0]), x[1], sep)
-            for x in options])
+    def put_checkbox(name, options, checked=[], sep='\n', id=''):
+        id = id or name
+        return sep.join([(
+            '<nobr><input type="checkbox" '
+            f'name="{name}" value="{x[0]}" id="{id}{x[0]}"{" CHECKED" if x[0] in checked else ""}> '
+            f'<label for="{id}{x[0]}">{x[1]}</label></nobr>') for x in options])
 
     @staticmethod
-    def put_radio(name, options, checked='', sep='\n'):
-        return ''.join(['<input type="radio" id="{}" name="{}" value="{}"{}> <label for="{}">{}</label>{}'.format(
-            name + str(x[0]), name, x[0], ' CHECKED' if x[0] == checked else '', name + str(x[0]), x[1], sep)
+    def put_radio(name, options, checked='', sep='\n', id=None):
+        return ''.join([(
+            f'<input type="radio" id="{id}{x[0]}" name="{name}" value="{x[0]}"{" CHECKED" if x[0] == checked else ""}> '
+            f'<label for="{id}{x[0]}">{x[1]}</label>{sep}')
             if x else sep for x in options])
 
     def put_select_country(self, name, selected='', id=None):
-        return self.put_select(name, mbdata.countries, selected='', id=None, blank='')
+        return self.put_select(name, mbdata.Country.select(), selected='', id=None, blank='')
 
     @staticmethod
-    def put_select(name, options, selected='', blank=None, id=None):
-        ostr = f'<select name="{name}"'
-        if id:
-            ostr += f' id="{id}"'
-        ostr += '>\n'
+    def put_select(name, options, selected='', blank=None, also={}, id=None):
+        id = f' id={id}' if id else ''
+        ostr = f'<select name="{name}"{useful.fmt.also(also)}{id}>'
         if blank is not None:
-            ostr += '<option value=""{}>{}\n'.format(' SELECTED' if selected == '' else '', blank)
+            ostr += f'<option value=""{' SELECTED' if selected == '' else ''}>{blank}\n'
         for option in options:
             k, v = (option, option) if isinstance(option, str) else option
-            ostr += '<option value="{}"{}>{}\n'.format(k, ' SELECTED' if k == selected else '', v)
+            ostr += f'<option value="{k}"{" SELECTED" if k == selected else ""}>{v}\n'
         ostr += '</select>'
         return ostr
 
+    def put_select_year(self, name, fid, defval, mn, mx):
+        return (
+            f"{self.put_select(name, [(x, x) for x in range(mx, mn - 1, -1)], selected=defval, blank=None, id=fid)}"
+            f"{self.put_button_up_down_select(fid)}"
+        )
+
+    def put_select_up_down(self, name, options, selected='', blank=None, also={}, id=None, udjs=''):
+        return (
+            f"{self.put_select(name, options, selected=selected, blank=blank, also=also, id=id)}"
+            f"{self.put_button_up_down_select(id, js=udjs)}"
+        )
+
+    def put_number_input(self, name, id, width, minval, maxval, defval='', js="", cl=""):
+        return (
+            f'<input type="text" name="{name}" size="{width}" id="{id}"' +
+            (f' value="{defval}"' if defval else '') + (f' {js}' if js else '') + '>\n' +
+            self.put_button_up_down_limit(id, minval, maxval, cl=cl)
+        )
+
     @staticmethod
-    def put_text_input(name, maxlength, showlength=24, value='', id=None, also={}):
+    def put_text_input(name, maxlength, showlength=24, value='', id=None, also={}, sep='\n'):
         value = value or ''
+        id = f' id={id}' if id else ''
         # showlengh = min(maxlength, showlength)
-        return '<input name="{}" type="text" size="{}" maxlength="{}" value="{}"{}{}>\n'.format(
-            name, min(showlength, maxlength), maxlength, html.escape(str(value), True), useful.fmt_also(also),
-            f' id="{id}"' if id else '')
+        return (
+            f'<input name="{name}" type="text" size="{min(showlength, maxlength)}" maxlength="{maxlength}" '
+            f'value="{html.escape(str(value), True)}"{useful.fmt.also(also)}{id}>{sep}')
 
     @staticmethod
     def put_textarea_input(name, showlength=128, showheight=4, value=''):
@@ -323,8 +345,9 @@ class BaseForm(object):
 
     @staticmethod
     def put_password_input(name, maxlength=80, showlength=24, value=''):
-        return '<input name="{}" type="text" size="{}" maxlength="{}" value="{}">\n'.format(
-            name, min(showlength, maxlength), maxlength, value)
+        return (
+            f'<input name="{name}" type="text" '
+            f'size="{min(showlength, maxlength)}" maxlength="{maxlength}" value="{value}">\n')
 
     @staticmethod
     def put_hidden_input(*values, **kvalues):
@@ -333,46 +356,50 @@ class BaseForm(object):
             ret += [f'<input type="hidden" name="{k}" value="{v}">\n' for k, v in value.items()]
         return ''.join(ret)
 
+    @staticmethod
+    def put_file_input(name, maxlength, showlength=24, also={}):
+        return f'<input name="{name}" type="file" size={showlength} maxlength={maxlength}>\n'
+
     # -- buttons
 
     def put_button_up_down(self, field):
-        but_inc = self.put_fa("UP")
-        but_dec = self.put_fa("DOWN")
-        return f'<a onclick="incrfield({field}, 1);">{but_inc}</a><a onclick="incrfield({field},-1);">{but_dec}</a>'''
+        return (
+            f'<a onclick="incrfield({field}, 1);">{self.put_fa("UP")}</a>'
+            f'<a onclick="incrfield({field},-1);">{self.put_fa("DOWN")}</a>')
+
+    def put_button_up_down_limit(self, field, mn, mx, cl=''):
+        return ''.join([f'<a onclick="{cl};{x}</a>\n' for x in [
+            f"settnum('{field}', {mx});\">{self.put_fa('TOP')}",
+            f"\" onmousedown=\"toggleOnNum('{field}', 1,{mn},{mx});\" onmouseup=\"toggleOff();\">{self.put_fa('UP')}",
+            f"\" onmousedown=\"toggleOnNum('{field}',-1,{mn},{mx});\" onmouseup=\"toggleOff();\">{self.put_fa('DOWN')}",
+            f"settnum('{field}', {mn});\">{self.put_fa('BOTTOM')}"]])
 
     @staticmethod
     def put_fa(title):
         fas = {
-            "TOP": "fas fa-angle-double-up",
-            "UP": "fas fa-angle-up",
-            "DOWN": "fas fa-angle-down",
-            "BOTTOM": "fas fa-angle-double-down",
+            "TOP": useful.sym.angle(up=True, double=True),
+            "UP": useful.sym.angle(up=True, double=False),
+            "DOWN": useful.sym.angle(up=False, double=False),
+            "BOTTOM": useful.sym.angle(up=False, double=True),
         }
-        return '<div class="textbutton textupdown"><i class="{} bold" title="{}"></i></div>'.format(
-            fas[title], title)
+        return f'  <div class="textbutton textupdown">{fas[title]}</div>'
 
-    def put_button_up_down_select(self, id, vl=1):
-        ostr = ''
-        but_max = self.put_fa("TOP")
-        but_inc = self.put_fa("UP")
-        but_dec = self.put_fa("DOWN")
-        but_min = self.put_fa("BOTTOM")
-        if vl > 0:
-            ostr += f'''<a onclick="settsel('{id}');">{but_max}</a>\n'''
-            ostr += f'''<a onmousedown="toggleOnSel('{id}', 1);" onmouseup="toggleOff();">{but_inc}</a>\n'''
-            ostr += f'''<a onmousedown="toggleOnSel('{id}',-1);" onmouseup="toggleOff();">{but_dec}</a>\n'''
-            ostr += f'''<a onclick="setbsel('{id}');">{but_min}</a>\n'''
-        else:
-            ostr += f'''<a onclick="setbsel('{id}');">{but_max}</a>\n'''
-            ostr += f'''<a onmousedown="toggleOnSel('{id}',-1);" onmouseup="toggleOff();">{but_inc}</a>\n'''
-            ostr += f'''<a onmousedown="toggleOnSel('{id}', 1);" onmouseup="toggleOff();">{but_dec}</a>\n'''
-            ostr += f'''<a onclick="settsel('{id}');">{but_min}</a>\n'''
-        return ostr
+    def put_button_up_down_select(self, id, vl=1, js=''):
+
+        def tog_on_sel(vl):
+            return f"toggleOnSel('{id}',{-1 if vl > 0 else 1})"
+
+        return (
+            f'''<a onclick="setbsel('{id}');{js}">{self.put_fa("TOP")}</a>\n'''
+            f'''<a onmousedown="{tog_on_sel(vl)};{js}" onmouseup="toggleOff();">{self.put_fa("UP")}</a>\n'''
+            f'''<a onmousedown="{tog_on_sel(-vl)};{js}" onmouseup="toggleOff();">{self.put_fa("DOWN")}</a>\n'''
+            f'''<a onclick="settsel('{id}');{js}">{self.put_fa("BOTTOM")}</a>\n'''
+        )
 
     @staticmethod
-    def put_button_input_visibility(id, collapsed=False):
-        fname = 'expand' if collapsed else 'collapse'
-        bname = useful.make_button_label(fname)
+    def put_button_input_visibility(id, collapsed=False, expand='expand', collapse='collapse'):
+        fname = expand if collapsed else collapse
+        bname = useful.fmt.button_label(fname)
         also = {
             'id': id + '_l',
             'name': bname,
@@ -380,30 +407,29 @@ class BaseForm(object):
             'onclick': f"toggle_visibility('{id}','{id}_l'); return false;",
             'class': 'textbutton',
         }
-        return '<button type="submit"{}>{}</button>\n'.format(useful.fmt_also(also), bname)
+        return f'<button type="submit"{useful.fmt.also(also)}>{bname}</button>\n'
 
     @staticmethod
     def put_button_input(bname="submit", name=None, also=None):
-        bname = useful.make_button_label(bname)
+        bname = useful.fmt.button_label(bname)
         name = name if name else bname
-        altname = useful.make_button_label(bname)
-        also = also if also else {}
-        imalso = {'class': 'textbutton', 'alt': altname}
+        altname = useful.fmt.button_label(bname)
+        also = also or {}
+        imalso = useful.fmt.also({'class': 'textbutton', 'alt': altname}, also)
         # also['onsubmit'] = 'this.disabled=true;'
-        inputname = useful.make_button_name(name)
+        inputname = useful.fmt.button_name(name)
         # also['onclick'] = 'this.disabled=true; var e=document.createElement("input"); e.type="text"; e.name="%s";
         # e.value="1"; this.form.appendChild(e); this.form.submit();' % inputname
-        # return '<input type="submit" name="%s" value="%s"%s>\n' % (inputname, value, useful.fmt_also(imalso, also))
-        return '<button type="submit" name="{}" value="{}"{}>{}</button>\n'.format(
-            inputname, altname, useful.fmt_also(imalso, also), altname)
+        # return '<input type="submit" name="%s" value="%s"%s>\n' % (inputname, value, useful.fmt.also(imalso, also))
+        return f'<button type="submit" name="{inputname}" value="{altname}"{imalso}>{altname}</button>\n'
 
     @staticmethod
     def put_text_button(name, also={}):
-        bname = useful.make_button_label(name)
+        bname = useful.fmt.button_label(name)
         imalso = dict({'class': 'textbutton'})
         imalso['onsubmit'] = 'this.disabled=true;'
         imalso.update(also)
-        btn = '<div{}>{}</div>'.format(useful.fmt_also(imalso), bname)
+        btn = f'<div{useful.fmt.also(imalso)}>{bname}</div>'
         return btn
 
     def put_button_input_paste(self, id):
@@ -412,6 +438,46 @@ class BaseForm(object):
 
     def put_button_reset(self, name):
         return self.put_text_button('reset', also={'onClick': f'ResetForm(document.{name});'})
+
+    # want weird?  we can do weird.
+    def put_ynm_table(self, name, cols=2, id='ynm'):
+
+        def ynm_cell(tag, name):
+            ynm = [("y", "yes"), ("n", "no"), ("m", "maybe")]
+            return (
+                f'  <td class="tdleft"><b>{name}</b></td>\n'
+                f'  <td class="tdright">{self.put_radio(tag, ynm, "m", id=tag)}</td>')
+
+        iters = (
+            [(f'type_{x}', y) for x, y in mbdata.VehicleType.select()[:14]],
+            [(f'type_{x}', y) for x, y in mbdata.VehicleType.select()[14:]])
+        headers = (
+            f'<table class="types" id="{id}">\n <tr>\n'
+            '  <td class="tdboth" colspan="2">Every vehicle has one of these.</td>\n'
+            '  <td class="tdboth" colspan="2">Vehicle may have up to two of these.</td>\n')
+        if cols == 3:
+            iters += ([(f'add_{x}', y) for x, y in mbdata.ImgAdd.select()] + [('pic_s', 'small')],)
+            headers += '  <td class="tdboth" colspan="2"><i>Filter by picture type.</i></td>\n'
+        vtl = itertools.chain(*zip(*iters))
+        return f"{headers}" + (
+            ''.join([(' </tr>\n<tr>\n' if not num % cols else '') + ynm_cell(*vt)
+                     for num, vt in enumerate(vtl)])) + ' </tr>\n</table>\n'
+
+    def put_model_field(self, table_data, field, length=None, value=None, fid=None, also=None, bit_digits=4):
+        also = also or {}
+        field_data = table_data.fields[field]
+        length = length or field_data['length']
+        if field in table_data.selects:
+            return self.put_select(field, table_data.selects[field], selected=value, blank=None, id=fid)
+        if field in table_data.bits:
+            return self.put_checkbox(field, table_data.bits[field], useful.bit_list(value, digits=bit_digits))
+        match field_data['type']:
+            case 'char' | 'int':
+                return self.put_text_input(field, field_data['length'], length, value=value, id=fid, also=also)
+            case 'text':
+                return self.put_textarea_input(field, showlength=length, showheight=4, value=value)
+            case _:
+                return f"<!-- unrecognized field type: {field_data['type']} -->"
 
 
 class PageInfoFile(object):
@@ -446,17 +512,15 @@ class PageInfoFile(object):
         # self.ren.comment('form', self.form.get_form())
         self.secure.cookies = self.rawcookies.get('co')
         self.privs = set()
+        self.user = None
 
         os.chdir(self.secure.docroot)
-        self.cwd = os.getcwd()
         self.ren.is_beta = self.secure.is_beta
         self.ren.is_alpha = self.secure.is_alpha
         self.ren.diff_run = self.form.get_bool('xdiffx')
-        self.cgibin = '../cgi-bin'
 
-        dbqlog = self.log.devnull if self.unittest else self.log.dbq
-        self.dbh = dbhand.DBHandler(self.secure.config, 0, dbqlog, self.ren.verbose)
-        self.dbh.set_nowrites(self.unittest)
+        self.dbh = dbhand.DBHandler(
+            self.secure.config, 0, self.log.devnull if self.unittest else self.log.dbq, self.ren.verbose, self.unittest)
         user_id = self.rawcookies.get('id', 0)
         if user_id:
             cookie = self.dbh.fetch_cookie(ckey=user_id)
@@ -471,9 +535,13 @@ class PageInfoFile(object):
             self.dbh.set_config(self.secure.config)
         self.ren.is_admin = self.is_allowed('a')
         self.ren.is_moderator = self.is_allowed('m')
-        self.ren.is_user = self.is_allowed('u')
+        self.ren.is_uploader = self.is_allowed('u')
         self.ren.is_viewer = self.is_allowed('v')
         self.ren.is_basic = self.is_allowed('b')
+        self.ren.tails = [
+            (x['entry_key'], x['entry_value'])
+            for x in self.dbh.fetch_key_values(page_id='index', section_id='tail')]
+        self.flago = FlagList()
 
     def start(self):
         # self.log_start()
@@ -484,47 +552,32 @@ class PageInfoFile(object):
         self.duplicate_form = self.form.has('token') and not self.dbh.insert_token(self.form.get_str('token'))
 
     def set_page_info(self, page_id):
+        self.page_id = page_id
         page_info = self.dbh.fetch_page(page_id)
         if not page_info:
-            raise useful.SimpleError(
-                f'Your request is incorrect (bad page id, {self.page_id}).  Please try something else.',
-                status=404)
+            raise useful.SimpleError(f'Your request is incorrect (bad page id, {self.page_id}).  Please try something else.',
+                                     status=404)
         self.ren.set_page_info(page_info)
-        if self.ren.flags & config.FLAG_PAGE_INFO_ADMIN_ONLY:
+        if self.ren.flags & config.Flag.PAGE_INFO_ADMIN_ONLY:
             self.restrict('a')
-        if config.LOCKDOWN and not (self.ren.flags & config.FLAG_PAGE_INFO_PUBLIC):
+        if config.LOCKDOWN and not (self.ren.flags & config.Flag.PAGE_INFO_PUBLIC):
             self.restrict('b')
-        self.ren.not_released = (self.ren.flags & config.FLAG_PAGE_INFO_HIDDEN) != 0
-        self.ren.hide_title = (self.ren.flags & config.FLAG_PAGE_INFO_HIDE_TITLE) != 0
-        self.ren.body_style = "body_" + (
-            page_id[:page_id.find('.')] if '.' in page_id else page_id) + (
-            ('_' + page_info['style_id']) if page_info['style_id'] else '')
+        self.ren.token = self.create_token()
 
     def set_user_info(self, user_id):
-        self.user = user = self.dbh.fetch_user(user_id)
-        if not user:
-            self.user_id = 0
+        self.ren.user = self.user = None
+        if user_id:
+            self.ren.user = self.user = self.dbh.make_user_item(self.dbh.fetch_user(id=user_id))
 
     def set_server_env(self):
         self.server_name = os.environ.get('SERVER_NAME', 'unset.server.name')
         parts = self.server_name.split('.')
-        if len(parts) > 2:
-            config.ENV = parts[-3]
-        elif len(parts) == 2:
-            config.ENV = 'www'
+        config.ENV = parts[-3] if len(parts) > 2 else 'www'
 
     @staticmethod
     def is_external_referrer():
         refer = os.environ.get('HTTP_REFERER', '')
-        return (refer and
-                not refer.startswith('http://www.bamca.org') and
-                not refer.startswith('http://bamca.org') and
-                not refer.startswith('http://beta.bamca.org') and
-                not refer.startswith('http://alpha.bamca.org') and
-                not refer.startswith('https://www.bamca.org') and
-                not refer.startswith('https://bamca.org') and
-                not refer.startswith('https://beta.bamca.org') and
-                not refer.startswith('https://alpha.bamca.org'))
+        return refer and mbdata.referral_re.match(refer)
 
     def log_start(self):
         if not self.argv and not self.is_allowed('m'):
@@ -544,38 +597,55 @@ class PageInfoFile(object):
 
     def calc_page_id(self, page_id, form_key, defval):
         if form_key:
-            if self.form.get_str(form_key):
-                if self.form.get_str(form_key).startswith(page_id + '.'):
-                    return self.form.get_str(form_key)
+            if form_page := self.form.get_str(form_key):
+                if form_page.startswith(f'{page_id}.'):
+                    return form_page
                 else:
-                    return page_id + '.' + self.form.get_str(form_key)
+                    return f'{page_id}.{form_page}'
             elif defval:
-                return page_id + '.' + defval
+                return f'{page_id}.{defval}'
         elif not form_key and self.form.has('page'):
             return self.form.get_str('page')
         return page_id
+
+    def get_vehicle_types(self):
+        if not mbdata.VehicleType:
+            mbdata.VehicleType = mbdata.VehicleTypeEnum(
+                'VehicleType', {x['ch']: x for x in self.dbh.fetch_vehicle_types()})
+        return mbdata.VehicleType
+
+    # -- advanced forms -------------------------------------------------
 
     def create_token(self, name="token"):
         token = self.dbh.create_token() if not self.ren.diff_run else '0123456789'
         return self.form.put_form_token(token, name)
 
+    def create_model_form(self, table, fields=None, length=None, values=None):
+        table_data = self.dbh.get_table_data(table)
+        fields = fields or table_data.columns
+        values = ({x: getattr(values, x, None) for x in fields} if isinstance(values, object) else
+                  {} if values is None else self.dbh.depref(table, values))
+        return [(x, self.form.put_model_field(table_data, x, length, value=values.get(x))) for x in fields]
+
     # -- access control -------------------------------------------------
 
-    def is_allowed(self, priv):
+    def is_allowed(self, priv, and_bool=True):
         if priv is None:  # None = never allowed
             return False
         if priv == '':  # '' = always allowed
-            return True
+            return and_bool
         if set(priv) & self.privs:
             # self.ren.comment('is_allowed', priv, ''.join(self.privs), 'YES')
-            return True
+            return and_bool
         return False
 
-    def restrict(self, priv):  # pragma: no cover
+    def restrict(self, priv, sendto=None):  # pragma: no cover
         if not self.is_allowed(priv):
-            raise useful.Redirect('/')
-        if priv and self.user and not (self.user['flags'] & config.FLAG_USER_VERIFIED):
-            raise useful.Redirect('/cgi-bin/validate.cgi')
+            if sendto:
+                raise useful.Redirect(sendto)
+            raise useful.SimpleError('Not authorized.', status=401)
+        if priv and self.user and not (self.user.verified):
+            raise useful.Redirect('/validate/')
 
     def create_cookie(self, user=None):
         user = user or self.user
@@ -590,11 +660,27 @@ class PageInfoFile(object):
 
     def error_report(self):
         import pprint
-        ostr = 'pifile = ' + pprint.pformat(self.__dict__, indent=2, width=132) + "\n"
-        ostr += 'ren = ' + self.ren.error_report() + '\n'
-        ostr += 'dbh = ' + self.dbh.error_report() + '\n'
-        return ostr
+        return (
+            f'pifile = {pprint.pformat(self.__dict__, indent=2, width=132)}\n'
+            f'ren = {self.ren.error_report()}\n'
+            f'dbh = {self.dbh.error_report()}\n')
 
-    @staticmethod
-    def show_error():
-        useful.msg.show_error()
+
+# this version doesn't do subdivisions
+class FlagList(object):
+
+    def format(self, code2, hspace=0, also={}):
+        if code2 not in self:
+            return ''
+        also = {**also, 'hspace': hspace}
+        return f'<img alt="[{self[code2]}]" src="{config.ImgDir.FLAG.top}/{code2}"{useful.fmt.also(also)}>'
+        # useful.fmt.img_src(os.path.join(config.ImgDir.FLAG.top, code2), alt=self[code2], also={'hspace': hspace})
+
+    def has_key(self, code):
+        return mbdata.Country.has(code)
+
+    def __contains__(self, code):
+        return mbdata.Country.has(code)
+
+    def __getitem__(self, code):
+        return mbdata.Country[code].value if mbdata.Country.has(code) else ''

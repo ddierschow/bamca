@@ -1,4 +1,5 @@
 {%- extends "base.html" -%}
+{%- from "showix.html" import class_id -%}
 
 {% macro format_ul(ulist) %}
 {%- if ulist %}
@@ -13,50 +14,49 @@
 {%- block page_body -%}
 
 {%- for section in lcompare.section -%}
-{{ render.fmt_anchor(section.anchor) }}
+{% if section.anchor %}<i id="{{ section.anchor }}"></i>
+{%- endif %}
 <table class="tb">
 {%- if section.name %}
  <tr>
-  <th colspan="3" class="{{ render.class_id('sh', section.id) }}">{{ section.name }}</th>
+  <th colspan="3" class="{{ class_id('sh', section.id) }}">{{ section.name }}</th>
  </tr>
 {%- endif -%}
 {%- if section.note %}
  <tr>
-  <td colspan="3" class="{{ render.class_id('sb', section.id) }}">{{ section.note }}</td>
+  <td colspan="3" class="{{ class_id('sb', section.id) }}">{{ section.note }}</td>
  </tr>
 {%- endif -%}
 {%- for range in section.range %}
 {%- set ranid = loop.cycle('a', 'b') -%}
-{{ render.fmt_anchor(range.anchor) }}
 {%- if range.name %}
- <tr>
-  <th colspan="3" class="{{ render.class_id('rh', ranid, range.id) }}">{{ range.name }}</th>
+ <tr id="{{ range.anchor }}">
+  <th colspan="3" class="{{ class_id('rh', ranid, range.id) }}">{{ range.name }}</th>
  </tr>
 {%- endif -%}
 {%- for entry in range.entry %}
- <tr class="er">
-{{ render.fmt_anchor(entry.anchor) }}
-  <td class="{{ render.class_id('eb', ranid, '0') }}">{{ entry[0] or '&nbsp;' }}</td>
+ <tr class="er"{% if entry.anchor %} id="{{ entry.anchor }}"{%- endif %}>
+  <td class="{{ class_id('eb', ranid, '0') }}">{{ entry[0] or '&nbsp;' }}</td>
 {%- if loop.first -%}
 {%- if entry[2] -%}
 {%- set is_graphic = 1 -%}
 {%- if entry[1] %}
-  <td class="{{ render.class_id('eb', ranid, '1') }}">{{ format_ul(entry[1]) }}</td>
-  <td class="{{ render.class_id('eb', ranid, '2') }}" rowspan="{{ range.entry|length }}">{{ entry[2] }}</td>
+  <td class="{{ class_id('eb', ranid, '1') }}">{{ format_ul(entry[1]) }}</td>
+  <td class="{{ class_id('eb', ranid, '2') }}" rowspan="{{ range.entry|length }}">{{ entry[2] }}</td>
 {%- else %}
-  <td class="{{ render.class_id('eb', ranid, '1') }}" colspan="2" rowspan="{{ range.entry|length }}">{{ entry[2] }}</td>
+  <td class="{{ class_id('eb', ranid, '1') }}" colspan="2" rowspan="{{ range.entry|length }}">{{ entry[2] }}</td>
 {%- endif %}
 {%- else %}
 {%- set is_graphic = 0 %}
 {%- if entry[1] %}
-  <td class="{{ render.class_id('eb', ranid, '1') }}" colspan="2">{{ format_ul(entry[1]) }}</td>
+  <td class="{{ class_id('eb', ranid, '1') }}" colspan="2">{{ format_ul(entry[1]) }}</td>
 {%- endif %}
 {%- endif %}
 {%- elif entry[1] %}
 {%- if is_graphic %}
-  <td class="{{ render.class_id('eb', ranid, '1') }}">{{ format_ul(entry[1]) }}</td>
+  <td class="{{ class_id('eb', ranid, '1') }}">{{ format_ul(entry[1]) }}</td>
 {%- else %}
-  <td class="{{ render.class_id('eb', ranid, '1') }}" colspan="2">{{ format_ul(entry[1]) }}</td>
+  <td class="{{ class_id('eb', ranid, '1') }}" colspan="2">{{ format_ul(entry[1]) }}</td>
 {%- endif %}
 {%- endif %}
  </tr>

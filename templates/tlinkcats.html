@@ -4,25 +4,25 @@
 <table width="100%"><tr><td width="65%" valign="top">
 <ul>
 {% for sec in sections %}
-<li><a href="edlinks.cgi?sec={{ sec.id }}">{{ sec.page_id }}: {{ sec.name }}</a>
+<li><a href="/links/edit/?sec={{ sec.id }}">{{ sec.page_id }}: {{ sec.name }}</a> ({{ sec.count }})
 {% endfor %}
 </ul>
 </td>
 <td width="35%" valign="top">
 <ul>
-<li><a href="edlinks.cgi?sec=new">New</a>
-<li><a href="edlinks.cgi?sec=nonf">Nonfunctional</a>
-<li><a href="edlinks.cgi?page_id=makes">Makes</a>
-<li><a href="edlinks.cgi?sec=single">Single</a>
-<li><a href="edlinks.cgi?as=1">Associables</a><p>
+<li><a href="/links/edit/?sec=new">New</a>
+<li><a href="/links/edit/?sec=nonf">Nonfunctional</a>
+<li><a href="/links/edit/?page_id=makes">Makes</a>
+<li><a href="/links/edit/?sec=single">Single</a>
+<li><a href="/links/edit/?as=1">Associables</a><p>
 <li><a href="{{ blacklist }}">Blacklist</a><p>
 <h3>Good</h3>
 {% for stat in link_statuses %}
-<li><a href="edlinks.cgi?good=1&stat={{ stat.0 }}">{{ stat.0 }}</a> {{ reasons[stat.0] }} {{ stat.1 }}
+<li><a href="/links/edit/?good=1&stat={{ stat.0 }}">{{ stat.0 }}</a> {{ reasons[stat.0] }} {{ stat.1 }}
 {% endfor %}
 <h3>Bad</h3>
 {% for stat in link_rejects %}
-<li><a href="edlinks.cgi?good=0&stat={{ stat.0 }}">{{ stat.0 }}</a> {{ reasons[stat.0] }} {{ stat.1 }}
+<li><a href="/links/edit/?good=0&stat={{ stat.0 }}">{{ stat.0 }}</a> {{ reasons[stat.0] }} {{ stat.1 }}
 {% endfor %}
 </ul>
 </td></tr></table>

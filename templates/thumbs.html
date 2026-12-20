@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{%- import "showix.html" as showix -%}
+{% block page_body %}
+
+{% macro matrix_formatter(ent) %}
+<table{% if ent.anchor %} id="{{ ent.anchor }}"{%- endif %}>
+<tr><td class="image">
+{{ ent.data.img }}
+</td>
+<td class="text">
+{% if ent.data.id %}
+<span class="modelname">{{ ent.data.href }}</span><br>
+{% endif %}
+<span class="info">See: {{ ent.data.see }}</span></td></tr></table>
+{% endmacro %}
+
+{{ showix.format_matrix(matrix, matrix_formatter) }}
+
+{% endblock page_body %}

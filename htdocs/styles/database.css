@@ -1,4 +1,4 @@
-td {vertical-align: top;}
+td {vertical-align: middle;}
 .types td {vertical-align: middle;}
 #ynm {display: none;}
 #vsc {display: none;}
@@ -47,6 +47,8 @@ td {vertical-align: top;}
 .other_body    {background-color: #999;}
 .ss_head       {background-color: #F96;}
 .ss_body       {background-color: #FDD;}
+
+td      {vertical-align: top;}
 
 .hspacer {width: 20px;}
 

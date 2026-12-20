@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{%- from "showix.html" import format_button_input -%}
 
 {% block page_body %}
 
 You have requested to change your password.
-<form method="post" action="/cgi-bin/chpass.cgi">
+<form method="post" action="/chpass/">
 <table>
  <tr>
   <td>Old password:</td>
@@ -19,7 +20,7 @@ You have requested to change your password.
  </tr>
  <tr>
   <td></td>
-  <td>{{ render.format_button_input("save changes") }}</td>
+  <td>{{ format_button_input("save changes") }}</td>
  </tr>
 </table>
 {% if dest %}<input type="hidden" name="dest" value="{{ dest }}">{% endif %}

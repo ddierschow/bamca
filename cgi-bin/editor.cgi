@@ -1,4 +1,4 @@
 #!/usr/local/bin/python
 import cgihook  # noqa: F401
 import editor
-editor.editor_main('editor', dbedit='am')
+editor.cgi_editor_main('editor', dbedit='am')

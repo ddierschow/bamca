@@ -3,7 +3,9 @@
 
 {%- block frame_body_panel %}
 
+<br>
 <center>
+<div class="modelnumber">{{ base_id }}-{{ variation.var }}</div>
 <table><tr><td>
 {{ image }}<br>
 {% if credit %}<div class="credit">{{ credit }}</div>{% endif %}
@@ -26,6 +28,10 @@
 </center>
 <p>
 {{ show_appearances() }}
+{% if mbusa %}
+<p>
+{{ show_mbusa() }}
+{% endif %}
 </td><td class="toppy" style="width: 420px;">
 <center>
 {{ showix.format_listix(details) }}
@@ -39,7 +45,14 @@
 
 <p>
 <center>
-{{ adds }}
+{% for elem in adds %}
+<h3>{{ elem.title }}</h3>
+{% for ent in elem.entry %}
+<table><tr><td class="center">{{ ent.img }}<br>
+{% if ent.credit %}<div class="credit">Photo credit: {{ ent.credit }}</div>{% endif %}
+{{ ent.desc }}</td></tr></table><p>
+{% endfor %}
+{% endfor %}
 </center>
 
 {%- endblock frame_body_panel %}
@@ -106,6 +119,19 @@
 <li>{{ appearance }}
 {%- endfor %}
 </ul>
+<p>
+</div>
+
+{% endif -%}
+{% endmacro %}
+
+{% macro show_mbusa() %}
+{% if mbusa -%}
+<div class="inset infopanel bg_lb" style="margin: 0 10px 0 10px; padding: 0 10px 0 10px;">
+<p>
+<center><b>Matchbox USA Description</b></center>
+<p>
+<i>{{ mbusa }}</i>
 <p>
 </div>
 

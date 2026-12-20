@@ -19,7 +19,10 @@
 {{ add_left_bar(rowspan, icons=left_bar_icons, content=left_bar_content) }}
 
 {#- title banner #}
-{{ render.add_banner(title, note) }}
+<td class="titlebar">
+{{ title }}
+{%- if note %}<br><span class="titlenote">{{ note }}</span>{% endif %}
+</td>
 </tr>
 
 {#- main panel #}

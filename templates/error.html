@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block page_body %}
+<!-- error template -->
 {% if status %}
-<h2>Error {{ status }} encountered
+<h2>Error {{ status }} Encountered
 {%- if status == 400 -%}: Bad request.
 {%- elif status == 401 -%}: Unauthorized.
 {%- elif status == 404 -%}: Not found.
@@ -13,7 +14,7 @@
 {%- endif -%}
 </h2>
 {% endif %}
-{{ render.format_warning(error) }}
+{{ format_warning(error) }}
 {% if status %}
 <p>
 <img src="/pic/man/var/l_
@@ -30,4 +31,13 @@
 <div class="center"><i>Please enjoy this model instead.</i></div>
 {% endif %}
 <p>
+
+<!-- Traceback:
+{{ traceback }}-->
+
 {% endblock page_body %}
+
+
+{%- macro format_warning(message) %}
+<div class="warning">{% for word in message %}{{ word }} {% endfor %}</div>
+{%- endmacro %}

@@ -1,0 +1,9 @@
+{%- extends "base.html" -%}
+
+{%- block page_body -%}
+{% for ent in paragraphs %}
+<h{% if loop.first %}2{% else %}3{% endif %} class="center">{{ ent.entry_key }}</h{% if loop.first %}2{% else %}3{% endif %}>
+{{ ent.entry_value }}
+<hr>
+{% endfor %}
+{%- endblock page_body -%}

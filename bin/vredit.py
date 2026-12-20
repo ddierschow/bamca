@@ -27,14 +27,15 @@ def show_details(pif, mod):
 
     def attr_edit(v, x):
         return f'{v.get_attr(x, "")}<br>' + (
-            pif.form.put_select(f'{v.var}.{x}', mbdata.deco_types, selected=v.get_attr(x, '')) if x == 'deco_type' else
+            pif.form.put_select(
+                f'{v.var}.{x}', mbdata.DecoType.select(), selected=v.get_attr(x, '')) if x == 'deco_type' else
             pif.form.put_hidden_input({f'{v.var}.var': v.var}) if x == 'var' else
             pif.form.put_text_input(f'{v.var}.{x}', 128, 20, v.get_attr(x, '')) if x == 'deco' else
             pif.form.put_text_input(f'{v.var}.{x}', 80, 10, v.get_attr(x, '')))
 
     return render.Section(
-        header=f'<h3>Details ({len(fvars)})</h3><form action="vars.cgi">', colist=attrs,
-        footer=f"{pif.form.put_button_input('save', 'save details')}{pif.form.put_hidden_input(mod=mod_id)}</form>",
+        header=f'<h3>Details ({len(fvars)})</h3><form action="/id/{mod_id}/vars/">', colist=attrs,
+        footer=f"{pif.form.put_button_input('save', 'save details')}</form>",
         range=[render.Range(id='ran', entry=[{x: attr_edit(v, x) for x in attrs} for var_id, v in sorted(fvars.items())])])
 
 # mbdata.ListType.ADMIN listix
@@ -50,10 +51,10 @@ def show_details(pif, mod):
 #
 #     return render.Listix(
 #         id='vars',
-#         footer=(related_casting_links(pif, manitem.id, url="vars.cgi?vdt=1&mod=") +
+#         footer=(related_casting_links(pif, manitem.id, url="/id/vars/?vdt=1&mod=") +
 #                 pif.form.put_button_input('save') + pif.form.put_hidden_input(mod=manitem.id) + '</form>'),
 #         section=[render.Section(
-#             id='ed', name='All Models', colist=attrs, header='<form action="vars.cgi">',
+#             id='ed', name='All Models', colist=attrs, header='<form action="/id/vars/">',
 #             count=f'{len(lran.entry)} entries' if len(lran.entry) > 1 else '1 entry', range=[lran])])
 
 
@@ -61,7 +62,7 @@ def show_attrs(pif, mod, hdrs, var_desc):
     mod_id = mod['id']
     attrs = pif.dbh.depref('attribute', pif.dbh.fetch_attributes(mod_id))
     common_attrs = pif.dbh.depref('attribute', pif.dbh.fetch_attributes(''))
-    visual_base = bool(mod['flags'] & config.FLAG_MODEL_BASEPLATE_VISIBLE)
+    visual_base = bool(mod['flags'] & config.Flag.MODEL_BASEPLATE_VISIBLE)
     dets = pif.dbh.fetch_details(mod_id, "").get('', {})
     dets = pif.dbh.depref('detail', dets)
     table_data = pif.dbh.get_table_data('variation')
@@ -70,7 +71,7 @@ def show_attrs(pif, mod, hdrs, var_desc):
     for attr in attrs:
         attr_id = attr['id']
         entries.append({
-            'id': f'<a href="{pif.dbh.get_editor_link("attribute", id=attr_id)}">{attr_id}</a></td>',
+            'id': useful.fmt.link(useful.fmt.editor_link("attribute", id=attr_id), attr_id),
             'name': pif.form.put_text_input(f"attribute_name.{attr_id}", 16, 16, attr["attribute_name"]),
             'def': pif.form.put_text_input(f"definition.{attr_id}", 12, 12, attr["definition"]),
             'title': pif.form.put_text_input(f"title.{attr_id}", 32, 32, attr["title"]),
@@ -78,16 +79,16 @@ def show_attrs(pif, mod, hdrs, var_desc):
             'default': pif.form.put_text_input(f"description.{attr_id}", 64, 32, dets.get(attr["attribute_name"], "")),
             'buttons':
                 pif.form.put_button_input(bname="save", name=f'renattr.{attr_id}') +
-                pif.ren.format_button_link("delete", f"?delattr={attr_id}")
+                useful.fmt.button("delete", f'/id/{mod_id}/vedit', args={'delattr': attr_id})
         })
         var_desc[attr["attribute_name"]] = attr["definition"]
 
     for attr in common_attrs:
         attr_id = attr['id']
         entries.append({
-            'id': f'<a href="{pif.dbh.get_editor_link("attribute", id=attr_id)}">{attr_id}</a></td>',
+            'id': useful.fmt.link(useful.fmt.editor_link("attribute", id=attr_id), attr_id),
             'name':
-                attr["attribute_name"] + pif.form.put_hidden_input(**{f"attribute_name.{attr_id}": attr["attribute_name"]}),
+                attr["attribute_name"] + pif.form.put_hidden_input({f"attribute_name.{attr_id}": attr["attribute_name"]}),
             'def': attr["definition"],
             'title': table_data.title[attr["attribute_name"]],
             'v':
@@ -97,10 +98,10 @@ def show_attrs(pif, mod, hdrs, var_desc):
                 pif.form.put_text_input(f"description.{attr_id}", 64, 32, dets.get(attr["attribute_name"], "")),
             'buttons':
                 pif.form.put_button_input(bname="save", name=f'renattr.{attr_id}') +
-                pif.ren.format_link(
-                    '/cgi-bin/vedit.cgi', txt=pif.form.put_text_button("none"),
+                useful.fmt.link(
+                    f'/id/{mod_id}/vedit/', txt=pif.form.put_text_button("none"),
                     args={f'attribute_name.{attr_id}': attr['attribute_name'], 'd': 'src/mbxf',
-                          f'description.{attr_id}': 'none', 'f': 'unset', 'm': mod_id, 'mod_id': mod_id,
+                          f'description.{attr_id}': 'none', 'f': 'unset', 'm': mod_id,
                           f'renattr.{attr_id}': 'SAVE'})
         })
 
@@ -108,8 +109,8 @@ def show_attrs(pif, mod, hdrs, var_desc):
         colist=['id', 'name', 'def', 'title', 'v', 'default', 'buttons'],
         range=[render.Range(entry=entries)],
         header=f'<h3>Attributes</h3><form method="post">{pif.create_token()}\n'
-               '<input type="hidden" name="mod_id" value="{mod_id}">',
-        headers={'id': 'ID', 'name': 'Name', 'def': 'Defintion', 'title': 'Title',
+               f'{pif.form.put_hidden_input(mod_id=mod_id)}',
+        headers={'id': 'ID', 'name': 'Name', 'def': 'Definition', 'title': 'Title',
                  'v': 'V', 'default': 'Default', 'buttons': ''})
 
 
@@ -121,8 +122,8 @@ def show_base_id(pif, mod):
         footer=f"{pif.form.put_button_input('save', 'save base id')}</form>")
 
 
-def show_casting(pif, mod):
-    fmt_invalid, messages, missing = pif.dbh.check_description_formatting(mod['id'], linesep='<br>')
+def show_casting(pif, mod, manitem):
+    fmt_invalid, messages, missing = manitem.check_mod_description_formatting(pif, linesep='<br>')
     return render.Section(
         colist=['column', 'new value'], noheaders=True,
         range=[render.Range(entry=editor.make_form_fields(pif, pif.dbh.get_table_data('casting'), mod, maxwidth=128))],
@@ -130,44 +131,42 @@ def show_casting(pif, mod):
         footer=f"{pif.form.put_button_input('save', 'save casting')}</form>\n{messages if fmt_invalid else ''}")
 
 
-@basics.web_page
-def handle_form(pif):
-    if not pif.is_allowed('a'):
-        raise useful.SimpleError('Not authorized.', status=401)
-    pif.ren.print_html()
+@basics.cgi_page
+def cgi_handle_form(pif):
+    pif.restrict('a')
     mod_id = pif.form.get_raw('m') or pif.form.get_raw('mod_id')
     pif.ren.title = mod_id
     pif.dbh.set_verbose(True)
 
-    header = 'duplicate form submission detected' if pif.duplicate_form else do_action(pif, mod_id)
     mod = pif.dbh.fetch_casting(mod_id, extras=True)
     if not mod:
-        if mod := pif.dbh.fetch_alias(mod_id):
-            mod = pif.dbh.depref('alias', mod)
-            mod['id'] = mod['ref_id']
-        else:
-            raise useful.SimpleError('That casting cannot be found.', status=404)
+        # if mod := pif.dbh.fetch_alias(mod_id):
+        #     mod = pif.dbh.depref('alias', mod)
+        #     mod['id'] = mod['ref_id']
+        # else:
+        raise useful.SimpleError('That casting cannot be found.', status=404)
+    manitem = pif.dbh.make_man_item(mod)
     mod = pif.dbh.depref('casting,base_id', mod)
-    mod_id = mod['id']
+    mod_id = manitem.id
+    header = 'duplicate form submission detected' if pif.duplicate_form else do_action(pif, mod_id, manitem)
     attrs = pif.dbh.fetch_attributes(mod_id)
     attr_names = var_record_cols + [x['attribute.attribute_name'] for x in attrs]
     var_desc = dict([(x['field'], x['type']) for x in pif.dbh.describe_dict('variation').values()])
+    pic = pif.ren.img.format_optional(mod_id, largest=mbdata.ImgSiz.MEDIUM, pdir=config.ImgDir.MAN.rel,
+                                      also={'align': 'right'})
 
-    header += f'<i id="{mod_id}"></i>'
-    header += f'<br><center><h2><a href="single.cgi?id={mod_id}">{mod_id}</a>'
-    header += f"<h3>{mod.get('rawname', 'no rawname?')}</h3></center>"
-    header += pif.ren.format_image_optional(mod_id, largest=mbdata.IMG_SIZ_MEDIUM,
-                                            pdir='pic/man', also={'align': 'right'})
-    header += "<br>"
+    header += (
+        f'<i id="{mod_id}"></i><br><center><h2>{useful.fmt.link(f"/id/{mod_id}/", mod_id)}</h2>'
+        f"<h3>{manitem.rawname}</h3></center>{pic}<br>")
 
     sections = [
         show_base_id(pif, mod),
-        show_casting(pif, mod),
+        show_casting(pif, mod, manitem),
         show_attrs(pif, mod, attr_names, var_desc),
         show_details(pif, mod),
     ]
 
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=sections, header=header))
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=sections, header=header))
 
 
 def save_attribute(pif, attr_id, mod_id):
@@ -189,15 +188,15 @@ def save_attribute(pif, attr_id, mod_id):
             ostr += f'detail {rec} {where} {pif.dbh.write("detail", rec, where)}<br>\n'
         if attr_id == 1:
             pif.dbh.update_flag_sets(
-                'base_id', mask=config.FLAG_MODEL_BASEPLATE_VISIBLE, enable=pif.form.get_bool("visualbase"),
+                'base_id', mask=config.Flag.MODEL_BASEPLATE_VISIBLE, enable=pif.form.get_bool("visualbase"),
                 where=f'id="{mod_id}"')
     else:
         ostr += f'{len(attr)} attributes returned!'
     return ostr
 
 
-def do_action(pif, mod_id):
-    # useful.write_message(f'{pif.form.get_form()}<br>\n')
+def do_action(pif, mod_id, manitem):
+    # useful.msg.write(f'{pif.form.get_form()}<br>\n')
     ostr = ''  # f'{pif.form.get_form()}<br>\n'
     if pif.form.has("save_base_id"):
         ostr += "save base_id<br>\n"
@@ -209,7 +208,7 @@ def do_action(pif, mod_id):
         table_data = pif.dbh.get_table_data('casting')
         rec = {x: pif.form.get_raw(x) for x in table_data.columns + table_data.extra_columns if x in pif.form}
         pif.dbh.write("casting", rec, {"id": rec['id']}, tag='VREcasting', modonly=True)
-        pif.dbh.recalc_description(rec['id'])
+        manitem.recalc_description(pif)
     elif pif.form.has("save_details"):
         ostr += "save details<br>"
         varias.save_model(pif, mod_id)

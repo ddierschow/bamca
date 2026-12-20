@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{%- import "showix.html" as showix -%}
+
+{%- macro matrix_entry(entry) -%}
+{{ entry.text }}
+{%- endmacro -%}
+
+{% block page_body %}
+{% if header %}{{ header }}{% endif %}
+
+{%- if ullist %}{{ showix.format_ulist(ullist) }}{% endif -%}
+{%- if defix %}{{ showix.format_defix(defix) }}{% endif -%}
+{%- if divix %}{{ showix.format_divix(divix) }}{% endif -%}
+{%- if listix %}{{ showix.format_listix(listix) }}{% endif -%}
+{%- if matrix %}{{ showix.format_matrix(matrix, matrix_entry) }}{% endif -%}
+{%- if content %}{{ content }}{% endif -%}
+
+{% if footer %}{{ footer }}{% endif %}
+{% endblock page_body %}

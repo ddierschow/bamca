@@ -24,7 +24,7 @@ function show_pic($mod, $var, $pfx) {
     global $credits;
     $filename = strtolower($mod . "-" . $var);
     $filepath = strtolower("/pic/set/convoy/" . $pfx . "_" . $filename . ".jpg");
-    echo strtolower('<a href="/cgi-bin/upload.cgi?d=lib/set/convoy&n=' . $mod . '-' . $var . '">');
+    echo strtolower('<a href="/upload/?d=lib/set/convoy&n=' . $mod . '-' . $var . '">');
     if (file_exists('.' . $filepath)) {
 	echo '<img src="' . $filepath . '">';
 	if (array_key_exists($filename, $credits)) {
@@ -66,9 +66,9 @@ function show_cab($mod, $var) {
 	'T9CC' => 'Peterbilt Conventional Cab',
 	'T9CO' => 'Leyland Cabover',
     ];
-    echo '<a href="/cgi-bin/single.cgi?id=' . $mod . '">' . $mod . '</a>';
+    echo '<a href="/id/' . $mod . '/">' . $mod . '</a>';
     if ($var) {
-	echo '-<a href="/cgi-bin/vars.cgi?mod=' . $mod . '&var=' . $var . '">' . $var . '</a>';
+	echo '-<a href="/id/' . $mod . '/' . $var . '/">' . $var . '</a>';
     }
     if (isset($cabs[$mod])) {
 	echo ' - ' . $cabs[$mod];
@@ -77,7 +77,7 @@ function show_cab($mod, $var) {
 
 function show_cab_detail($cy, $mod, $var, $defaults) {
     if ($var) {
-	echo '<a href="/cgi-bin/vars.cgi?mod=' . $mod . '&var=' . $var . '">' . $var . '</a> - ';
+	echo '<a href="/id/' . $mod . '/' . $var . '/">' . $var . '</a> - ';
     }
     show($cy, 'cdt', $defaults);
 }
@@ -119,7 +119,7 @@ function show_trailer($mod) {
 	'CY030' => 'none',
 	'CY047' => 'none',
     ];
-//    echo '<a href="/cgi-bin/single.cgi?id=' . $mod . '">' . $mod . '</a>';
+//    echo '<a href="/id/' . $mod . '/">' . $mod . '</a>';
 //    if (isset($cabs[$mod])) {
 //	echo ' - ' . $cabs[$mod];
 //    }

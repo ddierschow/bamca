@@ -1,57 +1,27 @@
 #!/usr/local/bin/python
 
 import os
-import re
 
 import basics
 import config
 import imglib
 import mbdata
 import mbmods
-import mflags
 import render
 import useful
 
-# http://beta.bamca.org/cgi-bin/single.cgi?dir=pic/prod/mworld&pic=2017u079&ref=year.2017&sub=67&id=MB895
+# http://www.bamca.org/id/MB895/?dir=pic/prod/mworld&pic=2017u079&ref=year.2017&sub=67
 # fun fact: MB128 has the most different values for "manufacture" (6).
-
-# A single page does the following queries.
-# GetCookie
-# User
-# Page
-# Casting
-# VarBySelect
-# VarBaseNames
-# CastingLineups
-# MatrixAppearances
-# PackModelAppearances
-# Sections
-# BoxTypeByMod
-# BoxTypeByModAl
-# PhotoCredit - twice
-# VariationSelectCounts
-# PhotoCredit - twice
-# CastingMakes
-# Aliases
-# PhotoCredits
-# AttributePictures
-# VarPlantCounts
-# CastingRelated
-# VariationFiles
-# VarVS
-# Variations
-# Details1
-# Details3
-# Attributes
-# CastingRelatedExists
-# LinksSingle
 
 
 def make_compares(pif, mod_id, relateds):
-    return [
-        pif.ren.format_link(f"/cgi-bin/compare.cgi#{x['casting_related.model_id']}", 'Comparisons for this model')
-        for x in relateds if x['casting_related.section_id'] in ['sf', 'rw', 'tr']
-    ]
+    ret = []
+    for x in relateds:
+        if x['casting_related.section_id'] in ['sf', 'rw', 'tr']:
+            lnk = useful.fmt.link(f"/compare/#{x['casting_related.compare_id']}", 'Comparisons for this model')
+            if lnk not in ret:
+                ret.append(lnk)
+    return ret
 
 
 def make_relateds(pif, mod_id, relateds):
@@ -60,19 +30,19 @@ def make_relateds(pif, mod_id, relateds):
         mod_id = related['casting_related.related_id']
         name = related['base_id.rawname'].replace(';', ' ')
         descs = [x for x in related.get('casting_related.description', '').split(';') if x]
-        img = pif.ren.format_image_required(
+        img = useful.fmt.link(f'/id/{mod_id}/', pif.ren.img.format_required(
             [mod_id] + [x[8:] for x in descs if x.startswith('same as ')],
-            made=not (related['base_id.flags'] & config.FLAG_MODEL_NOT_MADE),
-            pdir=config.IMG_DIR_MAN, largest=mbdata.IMG_SIZ_SMALL)
-        img = f'<a href="single.cgi?id={mod_id}">{img}</a>'
+            made=not (related['base_id.flags'] & config.Flag.MODEL_NOT_MADE),
+            pdir=config.ImgDir.MAN.rel, largest=mbdata.ImgSiz.SMALL.value))
         return {'id': mod_id, 'img': img, 'name': name, 'descs': descs}
 
-    return [prep_related(x) for x in relateds if x['casting_related.section_id'] == 'single']
+    return [prep_related(x) for x in relateds
+            if x['casting_related.section_id'] == 'single' and x['casting_related.related_id'] != mod_id]
 
 
 def show_single_link(pif, href, names):
     title = names if isinstance(names, str) else ' - '.join([x for x in names if x])
-    return pif.ren.format_link(href, mbdata.angle_re.sub('', title))
+    return useful.fmt.link(href, mbdata.angle_re.sub('', title))
 
 
 def reduce_variations(pif, mod_id, vars):
@@ -87,19 +57,17 @@ def reduce_variations(pif, mod_id, vars):
             vard[vtd][1].append(var['v.picture_id'] if var['v.picture_id'] else var['v.var'])
     return sorted([[
         sorted(vard[vtd][0]),
-        pif.ren.find_alt_image_path(
-            pif.ren.find_image_path(
-                mod_id, nobase=True, vars=vard[vtd][1], prefix=mbdata.IMG_SIZ_SMALL, pdir=config.IMG_DIR_MAN),
-            largest=mbdata.IMG_SIZ_SMALL, required=True),
+        pif.ren.img.find_path(
+            mod_id, nobase=True, vars=vard[vtd][1], prefix=mbdata.ImgSiz.SMALL.value, pdir=config.ImgDir.MAN.rel),
         vtd] for vtd in vard])
 
 
 def show_external_links(pif, x_links):
 
     def ll_link(x, pfx):
-        if x[f'{pfx}.flags'] & config.FLAG_LINK_LINE_RAW_HTML:
-            return x[f'{pfx}.url'].format(x[f'{pfx}.name'])
-        return pif.ren.format_link(x[f'{pfx}.url'], x[f'{pfx}.name'])
+        if x[f'{pfx}.flags'] & config.Flag.LINK_LINE_RAW_HTML:  # example: 10352
+            return x[f'{pfx}.url'].replace('{}', x[f'{pfx}.name'])
+        return useful.fmt.link(x[f'{pfx}.url'], x[f'{pfx}.name'])
 
     return [f"{ll_link(x, 'l1')} at {ll_link(x, 'l2')}" if x['l1.associated_link'] else ll_link(x, 'l1') for x in x_links]
 
@@ -107,45 +75,45 @@ def show_external_links(pif, x_links):
 def show_series_appearances(pif, matrixes, relateds):
     # order by year?
     # group series where necessary
+    # on collectors series / mvp add number?
 
-    matrixes.sort(key=lambda x: x.page_info.description + x.section.name)
+    matrixes.sort(key=lambda x: (x.page_info.description, x.section.name))
     dedup_mat = {}
     appears = []
 
     for appear in matrixes:
         appear.title = ([appear.section.name, appear.page_info.description]
-                        if appear.page_info.flags & config.FLAG_PAGE_INFO_HIDE_TITLE
-                        else [appear.page_info.title, appear.page_info.description, appear.section.name])
+                        if appear.page_info.hide_title
+                        else [appear.page_info.title, appear.page_info.description, appear.section.name,
+                              f'#{int(appear.range_id) if isinstance(appear.range_id, str) and appear.range_id.isdigit() else
+                                  appear.range_id}'])
         if appear.section.group_singles:
             dedup_mat[(appear.page_info.id, appear.section.id)] = appear
         else:
             appears.append(appear)
     appears.extend(dedup_mat.values())
-    appears = [show_single_link(pif, f"matrix.cgi?page={appear.page_info.id[7:]}#{appear.section_id}",
+    appears = [show_single_link(pif, f"/series/{appear.page_info.id[7:]}/#{appear.section_id}",
                                 appear.title) for appear in appears]
 
     relateds = [x for x in relateds if x['casting_related.section_id'] == 'pub']
-    pubs = [show_single_link(pif, f"pub.cgi?id={appear['base_id.id']}",
+    pubs = [show_single_link(pif, f"/pub/{appear['base_id.id']}/",
                              [appear['base_id.rawname'].replace(';', ' '), appear['base_id.first_year']])
             for appear in relateds]
     return appears + pubs
 
 
 def show_code2_appearances(pif, mod_id, vscounts):
-    return [show_single_link(pif, f"code2.cgi?mod_id={mod_id}&cat={x['variation_select.category']}",
+    return [show_single_link(pif, f"/code2/id/{mod_id}/?cat={x['variation_select.category']}",
                              f"{x['category.name']} ({x['count(*)']} variation{useful.plural(x['count(*)'])})")
-            for x in vscounts if x['count(*)'] and x['category.flags'] & config.FLAG_MODEL_CODE_2]
+            for x in vscounts if x['count(*)'] and x['category.flags'] & config.Flag.MODEL_CODE_2]
 
 
 def show_pack_appearances(pif, packs):
     # doesn't do pagename properly
     pack_d = {x.id: x for x in packs}
-    return [show_single_link(pif, f"packs.cgi?page={pack.page_id}&id={pack.id}",
-            [pack.rawname, pack.section.name, mbdata.regions.get(pack.region, 'Worldwide'), pack.first_year])
+    return [show_single_link(pif, f"/pack/{pack.id}/?page={pack.page_id}",
+            [pack.rawname, pack.section.name, mbdata.Region.get(pack.region, 'Worldwide'), pack.first_year])
             for pack_id, pack in sorted(pack_d.items())]
-
-
-id_re = re.compile(r'(?P<p>\D*)(?P<n>\d*)(?P<l>\D*)')
 
 
 def show_left_bar_content(pif, model, prod, raw_variations):
@@ -158,60 +126,63 @@ def show_left_bar_content(pif, model, prod, raw_variations):
     lines = []
     if pif.is_allowed('a'):  # pragma: no cover
         lines.extend([
-            f'<a href="vars.cgi?recalc=1&mod={mod_id}">Recalculate</a>',
-            f'<a href="{pif.dbh.get_editor_link("casting", id=mod_id)}">Casting</a>',
-            f'<a href="mass.cgi?tymass=vehicle_type&mod_id={mod_id}">Vehicle Type</a>',
-            f'<a href="{pif.dbh.get_editor_link("attribute_picture", mod_id=mod_id)}">AttrPics</a>',
-            f'<a href="mass.cgi?tymass=related&mod_id={mod_id}">Relateds</a>',
-            f'<a href="mass.cgi?tymass=alias&mod_id={mod_id}">Aliases</a>',
-            f'<a href="vars.cgi?edt=1&mod={mod_id}">Variations</a>',
-            f'<a href="vedit.cgi?m={mod_id}">Attr Edit</a>',
-            f'<a href="vars.cgi?vdt=1&mod={mod_id}">Details</a>',
-            f'<a href="vars.cgi?vds=1&mod={mod_id}">Descriptions</a>',
-            f'<a href="mass.cgi?tymass=var&mbusa=MBUSA&mod={mod_id}">MBUSA</a>',
-            f'<a href="vsearch.cgi?ask=1&id={mod_id}">Search</a>',
-            f'<a href="pics.cgi?m={mod_lc}">Pics</a> ' +
-            f'<a href="vars.cgi?lrg=1&mod={mod_id}&pic1=1&hc=1&picown=1&ci=1&c1=1&c2=1">Creds</a>',
-            f'<a href="edlinks.cgi?page_id=single.{mod_id}">Links</a>',
+            useful.fmt.link(f'/id/{mod_id}/recalc/', 'Recalculate'),
+            useful.fmt.link(f'/editor/casting/?id={mod_id}', 'Casting'),
+            useful.fmt.link(f'/mass/vehicle_type?mod_id={mod_id}', 'Vehicle Type'),
+            useful.fmt.link(f'{useful.fmt.editor_link("attribute_picture", mod_id=mod_id)}', 'AttrPics'),
+            useful.fmt.link(f'/mass/related/?mod_id={mod_id}', 'Relateds'),
+            useful.fmt.link(f'/mass/alias/?mod_id={mod_id}', 'Aliases'),
+            useful.fmt.link(f'/id/{mod_id}/vars/?edt=1', 'Variations'),
+            useful.fmt.link(f'/id/{mod_id}/vedit/', 'Attr Edit'),
+            useful.fmt.link(f'/id/{mod_id}/vars/?vdt=1', 'Details'),
+            useful.fmt.link(f'/id/{mod_id}/vars/?vds=1', 'Descriptions'),
+            useful.fmt.link(f'/mass/var/?mbusa=MBUSA&mod={mod_id}', 'MBUSA'),
+            useful.fmt.link(f'/search/var/?ask=1&id={mod_id}', 'Search'),
+            useful.fmt.link(f'/id/{mod_lc}/pics/', 'Pics'),
+            useful.fmt.link(f'/id/{mod_id}/vars/lrg=1&pic1=1&hc=1&picown=1&ci=1&c1=1&c2=1', 'Creds'),
+            useful.fmt.link(f'/id/{mod_id}/links/', 'Links'),
         ])
-    if os.path.exists(useful.relpath('.', config.LIB_MAN_DIR, mod_lc)):
+    if os.path.exists(useful.fil.relpath(config.LibDir.MAN.rel, mod_lc)):
         if pif.is_allowed('v'):  # pragma: no cover
-            lines.append(f'<a href="traverse.cgi?d={useful.relpath('.', config.LIB_MAN_DIR, mod_lc)}">Library</a> '
+            lines.append(f'<a href="/traverse/?d={useful.fil.relpath(config.LibDir.MAN.rel, mod_lc)}">Library</a> '
                          f' <a href="https://www.google.com/search?q={model.name.replace(" ", "+")}">G</a>')
         if pif.is_allowed('a'):  # pragma: no cover
             lines.append(
-                f'<a href="upload.cgi?d={useful.relpath('.', config.LIB_MAN_DIR, mod_lc)}&m={mod_lc}">Library Upload</a>')
+                f'<a href="/upload/?d={useful.fil.relpath(config.LibDir.MAN.rel, mod_lc)}&m={mod_lc}">Library Upload</a>')
+
+            til = imglib.get_tilley_file(pif).get(mod_id.lower(), [''])[0]
+            url = f"/traverse?mr=1&lty=mss&til=1&credit=DT&p={til}*&d={config.LibDir.MAN.rel}/{mod_id.lower()}"
             lines.append(
-                f'<a href="/cgi-bin/library.cgi?m={mod_id}&til=1" target="_blank">Tilley List</a> '
-                f'<a href="/cgi-bin/pics.cgi?m={mod_id}&t=1">Im</a>')
+                f'<a href="{url}" target="_blank">Tilley List</a> '
+                f'<a href="/id/{mod_id}/pics/?t=1">Im</a>')
 
     ref_link = ''
     if pif.is_allowed('a'):  # pragma: no cover
-        prodstar = pif.ren.fmt_star('black', hollow=True)
+        prodstar = useful.sym.star('black', hollow=True)
         if ref.startswith('year.'):
-            ref_link = pif.dbh.get_editor_link('lineup_model', year=ref[5:], mod_id=mod_id)
+            ref_link = useful.fmt.editor_link('lineup_model', year=ref[5:], mod_id=mod_id)
         elif ref.startswith('matrix.'):
-            ref_link = pif.dbh.get_editor_link('matrix_model', page_id=ref, mod_id=mod_id)
+            ref_link = useful.fmt.editor_link('matrix_model', page_id=ref, mod_id=mod_id)
         elif ref.startswith('packs.'):
-            ref_link = pif.dbh.get_editor_link('pack_model', pack_id=pif.form.get_str('sec'), mod_id=mod_id)
+            ref_link = useful.fmt.editor_link('pack_model', pack_id=pif.form.get_str('sec'), mod_id=mod_id)
         if pic:
             lines.append('')
-            prodstar = pif.ren.fmt_star('white')
+            prodstar = useful.sym.star('white')
             ldir = pdir.replace('pic', 'lib')
-            prod = pif.ren.format_link(f"upload.cgi?d={ldir}&n={pic}&c={pic}", pif.ren.fmt_mini(icon="upload"))
-            if prodpic := pif.ren.find_image_path(pic, pdir=pdir, largest="m"):
+            prod = useful.fmt.link(f"/upload/?d={ldir}&n={pic}&c={pic}", useful.sym.upload())
+            if prodpic := pif.ren.img.find_path(pic, pdir=pdir, largest="m"):
                 x, y = imglib.get_size(prodpic)
                 prodpicname = prodpic[prodpic.rfind('/') + 1:]
                 prod = (
-                    f'{pif.ren.fmt_star("yellow" if x > 400 else "black" if x == 400 else "red")}\n{prod}'
-                    f' <a href="imawidget.cgi?act=1&d=./{pdir}&f={prodpicname}&trash=1">{pif.ren.fmt_x()}</i></a>')
+                    f'{useful.sym.star("yellow" if x > 400 else "black" if x == 400 else "red")}\n{prod}'
+                    f' <a href="/imawidget/?act=1&d=./{pdir}&f={prodpicname}&trash=1">{useful.sym.x()}</i></a>')
             else:
                 prod = f'{prodstar}\n{prod}'
             if ref_link:
-                prod += pif.ren.format_link(ref_link, ' ' + pif.ren.fmt_edit())
+                prod += useful.fmt.link(ref_link, f' {useful.sym.edit()}')
             prod = (
                 f'{pic}<br>{prod}'
-                f' <a href="imawidget.cgi?d={pdir}&f=m_{pic}.jpg">{pif.ren.fmt_mini(icon="paintbrush")}</a>')
+                f' <a href="/imawidget/?d={pdir}&f=m_{pic}.jpg">{useful.sym.paintbrush()}</a>')
             lines.append(prod)
         lines.append('')
 
@@ -222,29 +193,29 @@ def show_left_bar_content(pif, model, prod, raw_variations):
         lines.append('')
 
         attrs = pif.dbh.fetch_attributes(mod_id)
-        fmt_bad, messages, missing = pif.dbh.check_description_formatting_casting(model, attrs)
+        fmt_bad, messages, missing = model.check_mod_description_formatting(pif, attrs)
         lines.append(f'<!-- {str(messages)} {str(missing)} -->')
-        lines.append(pif.ren.fmt_x('red') if fmt_bad else pif.ren.fmt_check('green'))
+        lines.append(useful.sym.yesno(not fmt_bad))
         var_cnt, var_counts = var_texts
         lines.append(''.join([
-            pif.ren.fmt_star(
-                'gray' if not model.get_attr(mbmods.text_fmts[k]) else 'red' if not v else
-                'green' if v == var_cnt else 'yellow', also=f'title="{mbmods.text_titles[k]}"', alsoc='smallish')
+            useful.sym.star(
+                'gray' if not model.get_attr(mbdata.AttrInfo.text_fmts()[k]) else 'red' if not v else
+                'green' if v == var_cnt else 'yellow', also=f'title="{mbdata.AttrInfo.text_titles()[k]}"', alsoc='smallish')
             for k, v in var_counts.items()]))
         lines.append('')
 
         for var in sorted([x['v.var'] for x in raw_variations]):
-            ln = f'<a href="vars.cgi?mod={mod_id}&var={var}&edt=1">{var}</a> '
+            ln = f'<a href="/id/{mod_id}/{var}/?edt=1">{var}</a> '
             if var:
-                ln += ''.join([x.upper() for x in mbdata.image_size_types if os.path.exists(
-                    useful.relpath('.', config.IMG_DIR_VAR, f'{x}_{mod_id}-{var}.jpg').lower())]) + ' '
-                ln += f'<a href="vars.cgi?mod={mod_id}&var={var}&edt=1">{pif.ren.fmt_edit()}</a>\n'
-                ln += pif.ren.format_link(
-                    f'upload.cgi?d={useful.relpath(".", config.LIB_MAN_DIR, mod_lc)}&'
-                    f'm={mod_id}&v={var}&l=1&c={mod_id}+variation+{var}', pif.ren.fmt_mini(icon='upload')) + '\n'
-                ln += pif.ren.format_link(
-                    f'traverse.cgi?g=1&d={useful.relpath('.', config.LIB_MAN_DIR, mod_lc)}&man={mod_id}&var={var}',
-                    pif.ren.fmt_mini(icon='bars')) + '\n'
+                ln += ''.join([x.upper() for x in mbdata.ImgSiz.sizes() if os.path.exists(
+                    useful.fil.relpath('.', config.ImgDir.VAR.rel, f'{x}_{mod_id}-{var}.jpg').lower())])
+                ln += f' <a href="/id/{mod_id}/{var}/?edt=1">{useful.sym.edit()}</a>\n'
+                ln += useful.fmt.link(
+                    f'/upload/?d={useful.fil.relpath(config.LibDir.MAN.rel, mod_lc)}&'
+                    f'm={mod_id}&v={var}&l=1&c={mod_id}+variation+{var}', useful.sym.upload()) + '\n'
+                ln += useful.fmt.link(
+                    f'/traverse/?g=1&d={useful.fil.relpath(config.LibDir.MAN.rel, mod_lc)}&man={mod_id}&var={var}',
+                    useful.sym.folder(color='white')) + '\n'
             lines.append(ln)
         lines.append('')
 
@@ -259,13 +230,11 @@ def make_boxes(pif, mod_id, box_types, mack_nums):
     # rewrite this.  glob for alternate boxes.  well, maybe.
     entries = [{
         'desc':
-            pif.ren.format_link(
-                'boxart.cgi', txt=f'{box_type} style box',
-                args={'mod': mod_id, 'ty': box_type}),
+            useful.fmt.link('/box/', txt=f'{box_type} style box', args={'mod': mod_id, 'ty': box_type}),
         'img':
-            pif.ren.format_link(
-                'boxart.cgi',
-                txt=pif.ren.format_image_sized([mod_id + '-' + box_type], pdir=config.IMG_DIR_BOX, required=True),
+            useful.fmt.link(
+                '/box/',
+                txt=pif.ren.img.format_sized([f'{mod_id}-{box_type}'], pdir=config.ImgDir.BOX.rel, required=True),
                 args={'mod': mod_id, 'ty': box_type}),
     } for box_type in sorted(list(set(base_box_types)))]
     return {'title': f'Box Style{useful.plural(entries)}', 'entry': entries, 'columns': 2}
@@ -283,7 +252,7 @@ def show_lineup_appearances(pif, appearances):
         yd[appear.year].setdefault(reg, set())
         yd[appear.year][reg].add(appear.number)
         rs.add(reg[0])
-    rl = [x for x in mbdata.regionlist + ['X'] if x in rs]
+    rl = [x for x in mbdata.Region.regionlist() + ['X'] if x in rs]
     entries = []
 
     if not yd:
@@ -295,21 +264,21 @@ def show_lineup_appearances(pif, appearances):
             if reg == 'X':
                 for yreg in yd[yr]:
                     if yreg.startswith('X'):
-                        show_as = pif.ren.fmt_check('black')
-                        appear = yreg.replace('.', '') + f'.{sorted(yd[yr][yreg])[0]}'
-                        entry[reg] = f'<a href="lineup.cgi?year={yr}&region=U&lty=all#{appear}">{show_as}</a>'
+                        show_as = useful.sym.check('black')
+                        appear = f"{yreg.replace('.', '')}.{sorted(yd[yr][yreg])[0]}"
+                        entry[reg] = f'<a href="/year/{yr}/U/?lty=all#{appear}">{show_as}</a>'
                         break
             else:
                 entry[reg] = ', '.join([
-                    pif.ren.format_link(f'lineup.cgi?year={yr}&region={reg}&lty=all#{reg}.{appear}', str(appear))
+                    useful.fmt.link(f'/year/{yr}/{reg}/?lty=all#{reg}.{appear}', str(appear))
                     for appear in sorted(yd[yr][reg])]) if yd[yr].get(reg) else '&nbsp;'
         entries.append(entry)
 
     llistix = render.Listix(
         id='lappear', name='', section=[render.Section(
-            id='la', name='', colist=[''] + [x for x in mbdata.regionlist + ['X'] if x in rs], headers=mbdata.regions,
-            range=[render.Range(entry=entries)],
-        )],
+            id='la', name='', colist=[''] + [x for x in mbdata.Region.regionlist() + ['X'] if x in rs],
+            headers=mbdata.Region, range=[render.Range(entry=entries)],
+        )], container='single',
     )
     return llistix
 
@@ -320,34 +289,30 @@ def make_plants(pif, mod_id, plants):
     entry = {}
 
     for plant in plants:
-        if plant['manufacture'] == 'no origin':
-            flag = ('none', pif.ren.find_image_path('no', art=True),)
-        elif plant['manufacture'] == '':
-            flag = ('unset', '')
-        else:
-            flag = pif.ren.show_flag(mbdata.plant_d[plant['manufacture']])
-        url = f"/cgi-bin/vars.cgi?manufacture={plant['manufacture'].replace(' ', '+') or 'unset'}&mod={mod_id}"
+        flag = ('none', pif.ren.img.find_path('no', art=True),) if plant['manufacture'] == 'no origin' else (
+            'unset', '') if plant['manufacture'] == '' else pif.ren.img.show_flag(mbdata.Plant(plant['manufacture']).name)
+        url = f"/id/{mod_id}/vars/?manufacture={plant['manufacture'].replace(' ', '+') or 'unset'}"
         columns.append(plant['manufacture'])
-        headers[plant['manufacture']] = pif.ren.format_link(
-            url, useful.img_src(flag[1], also={'title': plant['manufacture']}) if flag[1] else flag[0])
-        entry[plant['manufacture']] = pif.ren.format_link(url, str(plant['count']))
+        headers[plant['manufacture']] = useful.fmt.link(
+            url, useful.fmt.img_src(flag[1], also={'title': plant['manufacture']}) if flag[1] else flag[0])
+        entry[plant['manufacture']] = useful.fmt.link(url, str(plant['count']))
 
     llistix = render.Listix(
         id='lplants', name='',
         section=[render.Section(
             id='la', name='', colist=columns, headers=headers,
             range=[render.Range(entry=[entry])],
-        )],
+        )], container='single',
     )
     llistix.shown = len(plants) > 0
     return llistix
 
 
-@basics.web_page
-def show_single(pif):
+@basics.cgi_page
+def cgi_show_single(pif):
     if pif.form.get_bool('random'):
         man_id = pif.dbh.fetch_casting_random()
-        raise useful.Redirect(f'/cgi-bin/single.cgi?id={man_id}')
+        raise useful.Redirect(f'/id/{man_id}/')
     return main(pif, pif.form.get_id('id'))
 
 
@@ -355,37 +320,31 @@ def main(pif, model_id):
     model = pif.dbh.fetch_casting(model_id, extras=True)
     if not model:
         raise useful.SimpleError("That ID wasn't found.", status=404)
-    pif.ren.print_html()
     model = pif.dbh.make_man_item(model)
     mod_id = model.id
 
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
-    pif.ren.hierarchy_append('/cgi-bin/single.cgi', 'By ID')
-    pif.ren.hierarchy_append(f'/cgi-bin/single.cgi?id={mod_id}', mod_id)
+    pif.ren.hierarchy_append('/database/', 'Database')
+    pif.ren.hierarchy_append('/database/#id', 'By ID')
+    pif.ren.hierarchy_append(f'/id/{mod_id}/', mod_id)
     pif.ren.title = f'{model.casting_type} {model.id}: {model.name}'
+    pif.get_vehicle_types()
 
     prod = mbmods.get_product_info(pif)
-    raw_variations = variations = []
-    if prod.ref:
-        raw_variations = pif.dbh.fetch_variation_by_select(mod_id, prod.ref, sec_id=prod.sec_list, ran_id=prod.ran)
-        variations = reduce_variations(pif, mod_id, raw_variations)
     lineup_appearances = sorted(pif.dbh.make_line_items(pif.dbh.fetch_casting_lineups(mod_id)), key=lambda x: x.year)
     matrix_appearances = pif.dbh.make_mat_items(pif.dbh.fetch_matrix_appearances(mod_id))
     pack_appearances = sorted(pif.dbh.make_pack_items(pif.dbh.fetch_pack_model_appearances(mod_id)),
                               key=lambda x: x.first_year)
+    raw_variations = variations = []
+    if prod.ref:
+        raw_variations = pif.dbh.fetch_variation_by_select(mod_id, prod.ref, sec_id=prod.sec_list, ran_id=prod.ran)
+        variations = reduce_variations(pif, mod_id, raw_variations)
 
-    prod_title = []
-    for appear in (
-            lineup_appearances if prod.ref_type == 'LI' else
-            matrix_appearances if prod.ref_type == 'SE' else
-            pack_appearances if prod.ref_type == 'MP' else []):
-        if prod_title := prod.get_prod_title(appear):
-            break
-    product_img = pif.ren.format_image_sized(prod.pic, pdir=prod.pdir, largest=mbdata.IMG_SIZ_MEDIUM)
-    product_img_credit = pif.ren.format_credit(pif.dbh.fetch_photo_credit(prod.pdir, prod.pic))
+    prod_title = prod.title
+    prod_img = pif.ren.img.format_sized(prod.pic, pdir=prod.pdir, largest=mbdata.ImgSiz.MEDIUM.value)
+    prod_img_credit = useful.fmt.credit(pif.dbh.fetch_photo_credit(prod.pdir, prod.pic))
 
-    sections_recs = pif.dbh.fetch_sections(where="page_id like 'year.%'")
+    sections_recs = pif.dbh.fetch_sections_for_page_like('year.%')
     sections = {}
     for section in sections_recs:
         if section['columns'] and not section['display_order']:
@@ -394,7 +353,7 @@ def main(pif, model_id):
 
     prodnames = sorted(set([x.name for x in matrix_appearances + lineup_appearances]))
     model.imgid = [model.id]
-    vehicle_types = [mbdata.model_icons.get(x) for x in model.vehicle_type]
+    vehicle_types = [mbdata.VehicleType.get_icon(x) for x in model.vehicle_type]
     descs = []
     for s in model.descs:
         if s.startswith('same as '):
@@ -404,14 +363,14 @@ def main(pif, model_id):
         elif s:
             descs.append(f"<i>{s}</i>")
     model.descs = descs
-    model.img = pif.ren.format_image_required(
-        model.imgid, made=model.made, pdir=config.IMG_DIR_MAN,
-        largest=mbdata.IMG_SIZ_MEDIUM if product_img else mbdata.IMG_SIZ_LARGE)
-    model_img_credit = pif.dbh.fetch_photo_credit('.' + config.IMG_DIR_MAN, model.imgid[0])
-    model.credit = pif.ren.format_credit(model_img_credit)
+    model.img = pif.ren.img.format_required(
+        model.imgid, made=model.made, pdir=config.ImgDir.MAN.rel,
+        largest=mbdata.ImgSiz.MEDIUM.value if prod_img else mbdata.ImgSiz.LARGE.value)
+    model_img_credit = pif.dbh.fetch_photo_credit(f'{config.ImgDir.MAN.rel}', model.imgid[0])
+    model.credit = useful.fmt.credit(model_img_credit)
     if model.country:
-        model.country_flag = pif.ren.format_image_flag(model.country)
-        model.country_name = mflags.FlagList()[model.country]
+        model.country_flag = pif.ren.img.format_flag(model.country)
+        model.country_name = pif.flago[model.country]
 
     aliases = pif.dbh.fetch_aliases(mod_id, 'mack')
     model.makes = [mbmods.make_make(pif, x) for x in pif.dbh.fetch_casting_makes(mod_id)]
@@ -420,7 +379,7 @@ def main(pif, model_id):
     boxes = [make_boxes(pif, mod_id, boxstyles, [x['alias.id'] for x in aliases])] if boxstyles else []
     adds = boxes + mbmods.make_adds(pif, mod_id)
     plants = make_plants(pif, mod_id, pif.dbh.fetch_variation_plant_counts(mod_id))
-    relateds = pif.dbh.fetch_casting_relateds(mod_id)
+    relateds = pif.dbh.fetch_casting_relateds(mod_id) + pif.dbh.fetch_casting_relateds(rel_id=mod_id)
     mack_nums = mbmods.get_mack_numbers(pif, mod_id, model.model_type, aliases)
     model.notes = '<br>'.join([x for x in model.notes.split(';') if x] + (['Never released.'] if model.not_made else []))
     base_names = sorted(set([x['base_name'] for x in pif.dbh.fetch_variation_base_names(mod_id) if x['base_name']]))
@@ -428,18 +387,18 @@ def main(pif, model_id):
 
     icon_add = {'suffix': 'gif', 'also': {'class': 'centered'}, 'tail': '<p>', 'nopad': True}
     left_bar_icons = [
-        pif.ren.format_image_icon(''),  # type_id
-        pif.ren.format_image_optional(mod_id, pdir=config.IMG_DIR_MAN_ICON, prefix='i_', **icon_add)] + [
-        pif.ren.format_image_optional(vtype, pdir=config.IMG_DIR_ICON, **icon_add) for vtype in vehicle_types] + [
-        pif.ren.format_image_optional(mod_id, pdir=config.IMG_DIR_MAN_ICON, prefix='b_', **icon_add) +
-        pif.ren.format_image_optional(mod_id, pdir=config.IMG_DIR_MAN_ICON, prefix='f_', **icon_add)
+        pif.ren.img.format_icon(''),  # type_id
+        pif.ren.img.format_optional(mod_id, pdir=config.ImgDir.MAN_ICON.rel, prefix='i_', **icon_add)] + [
+        pif.ren.img.format_optional(vtype, pdir=config.ImgDir.ICON.rel, **icon_add) for vtype in vehicle_types] + [
+        pif.ren.img.format_optional(mod_id, pdir=config.ImgDir.MAN_ICON.rel, prefix='b_', **icon_add) +
+        pif.ren.img.format_optional(mod_id, pdir=config.ImgDir.MAN_ICON.rel, prefix='f_', **icon_add)
     ]
 
     # ------- render ------------------------------------
 
     pif.ren.set_button_comment(pif, keys={'id': 'id', 'pic': 'pic', 'dir': 'dir', 'ref': 'ref'})
     context = {
-        'title': f'{mbdata.model_types[model.model_type]} {mod_id}: {model.name}',
+        'title': f'{mbdata.ModelType[model.model_type].title} {mod_id}: {model.name}',
         'note': '',
         'type_id': '',
         'icon_id': mod_id,
@@ -448,12 +407,12 @@ def main(pif, model_id):
         'left_bar_icons': left_bar_icons,
         'left_bar_content': '<br>\n'.join(show_left_bar_content(pif, model, prod, raw_variations)),
         'right_side_image':
-            pif.ren.format_image_optional(mod_id, pdir=config.IMG_DIR_ADD, prefix='v_', also={'class': 'righty'}),
+            pif.ren.img.format_optional(mod_id, pdir=config.ImgDir.ADD.rel, prefix='v_', also={'class': 'righty'}),
         'model': model,
         'variations': variations,
         'prod_title': ' - '.join([x for x in prod_title if x]),
-        'product_image': product_img,
-        'product_img_credit': product_img_credit,
+        'product_image': prod_img,
+        'product_img_credit': prod_img_credit,
         'product_pic': prod.pic,
         'mack_nums': mack_nums,
         'appearances': show_lineup_appearances(pif, lineup_appearances),
@@ -461,8 +420,8 @@ def main(pif, model_id):
         'code2s': show_code2_appearances(pif, mod_id, vscounts),
         'packs': show_pack_appearances(pif, pack_appearances),
         'prodnames': prodnames,
-        'show_comparison_link': pif.dbh.fetch_casting_related_exists(mod_id, model.model_type.lower()),
-        'external_links': show_external_links(pif, pif.dbh.fetch_links_single('single.' + mod_id)),
+        'show_comparison_link': False,  # pif.dbh.fetch_casting_related_exists(mod_id, model.model_type.lower()),
+        'external_links': show_external_links(pif, pif.dbh.fetch_links_single(f'single.{mod_id}')),
         'relateds': make_relateds(pif, mod_id, [x for x in relateds if x['casting_related.section_id'] == 'single']),
         'compares':
             make_compares(pif, mod_id, [x for x in relateds if x['casting_related.section_id'] in ['sf', 'rw', 'tr']]),
@@ -470,8 +429,8 @@ def main(pif, model_id):
         'plants': plants,
         'base_names': base_names,
         'info_cols': useful.count_exist([model.makes, mack_nums, model.scale, model.country, model.first_year]),
-        'man_cat': pif.ren.format_link(f'/cgi-bin/manno.cgi?section={model.section_id}#{mod_id}', model.section.name),
+        'man_cat': useful.fmt.link(f'/ids/{model.section_id}/#{mod_id}', model.section.name),
         'revised': model.casting_revised,
-        # 'group': pif.ren.find_image_path(mod_id, prefix='g', pdir=config.IMG_DIR_ADD)
+        # 'group': pif.ren.img.find_path(mod_id, prefix='g', pdir=config.ImgDir.ADD.rel)
     }
     return pif.ren.format_template('single.html', **context)

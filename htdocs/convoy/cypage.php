@@ -3,7 +3,6 @@
 <?php
 chdir('..');
 include "bin/basics.php";
-include "config.php";
 include "subs.php";
 $pif = GetPageInfo("convoy");
 $pif['title'] = $pif['title'] . ' - ' . $subtitle;

@@ -3,7 +3,6 @@
 <?php
 chdir('..');
 include "bin/basics.php";
-include "config.php";
 $pif = GetPageInfo("convoy");
 $pif['title'] = $pif['title'] . ' - Index by ID';
 $desc = 'Index by ID';
@@ -198,7 +197,7 @@ foreach ($entries as $ent) {
     echo $ent['y'] . "</td>\n";
     echo '      <td class="ids">';
     foreach (arr_get($ent, 'c', []) as $cab) {
-	echo '<a href="/cgi-bin/single.cgi?id=' . $cab . '">' . $cab . '</a> ';
+	echo '<a href="/id/' . $cab . '/">' . $cab . '</a> ';
     }
     echo "</td>\n";
     echo '      <td class="ids">';

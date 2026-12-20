@@ -3,26 +3,22 @@ RM = /bin/rm
 DATE != date +'%Y%m%d'
 FLAKE8 = /usr/local/bin/flake8
 
-all: configs test
-
-configs: ../templates/config.html ../htdocs/config.php
-
-../templates/config.html ../htdocs/config.php: config.py
-	./filsys.py p
-	./filsys.py j
+all: test
 
 test:
 	./checks.py
+
+coverage:
+	coverage run -m unittest discover > test.out
 
 deploy: clean
 	$(GIT) reset --hard HEAD
 	$(GIT) pull
 	$(GIT) pull --tags
-	./filsys.py p
-	./filsys.py j
 	./filsys.py v
+	./filsys.py f
 
-clean: lint
+clean:
 	$(RM) -f *~ __pycache__/*.pyc
 
 lint:

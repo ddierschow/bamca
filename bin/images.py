@@ -1,20 +1,16 @@
 #!/usr/local/bin/python
 
-# needs print elimination
-
 import glob
 from io import open
 import logging
 import os
 import re
 import requests
-import stat
 import sys
 import time
 import traceback
 
 import basics
-import bfiles
 import config
 import imglib
 import javasc
@@ -42,6 +38,8 @@ C = category [abcdejklmprsuwxy]
     a = Australia
     j = Japan
     l = Latin America
+    rw = Working Rigs
+    sb = Skybusters
     c = code 2
     m = matrix
     s = special (premium) series
@@ -73,15 +71,15 @@ NNN = number or name
 '''  API
 images.EditForm
 images.grab_url_file
-images.image_main
-images.imawidget_main
-images.library_main
-images.photographers
-images.pictures_main
-images.stitch_main
-images.thumber_main
-images.upload_main
-images.bits_main
+images.cgi_image_main
+images.cgi_imawidget_main
+images.cgi_library_main
+images.cgi_photographers
+images.cgi_pictures_main
+images.cgi_stitch_main
+images.cgi_thumber_main
+images.cgi_upload_main
+images.cgi_bits_main
 '''
 
 descriptions_file = os.path.join(config.LOG_ROOT, 'descr.log')
@@ -118,58 +116,63 @@ def get_next_upload_filename():
         #         ln = ln[:iln]
         #         break
         # fn = int(ln) + 1
-    return '%09d' % fn
+    return f'{fn:09}'
 
 
 # for things out of http space:
-# '<img src="/cgi-bin/image.cgi?d=%s&f=%s">' % (pif.ren.pic_dir, fn)
+# f'<img src="/image/?d={pif.ren.img.pic_dir}&f={fn}">'
 def show_picture(pif, fn, pdir=None):
-    if pdir:
-        pif.ren.pic_dir = pdir
+    pif.ren.set_pic_dir(pdir or pif.ren.img.pic_dir)
+    pdir = pif.ren.img.pic_dir
     picker(pif, fn)
-    root, ext = useful.root_ext(fn.strip())
-    useful.write_comment(root, ext)
-    print(f'<table><tr><td></td><td>{pif.ren.format_image_art("hruler.gif")}</td></tr>')
-    print(f'<tr><td valign="top">{pif.ren.format_image_art("vruler.gif")}</td><td valign="top">')
-    print(f'<a href="/cgi-bin/image.cgi?d={pif.ren.pic_dir}&f={fn}">')
-    print(f'<img src="/{pif.ren.pic_dir}/{fn}"></a>')
-    print('</td></tr></table>')
+    root, ext = useful.fil.root_ext(fn.strip())
+    useful.msg.comment(root, ext)
+    return (
+        f'<table><tr><td></td><td>{pif.ren.img.format_art("hruler.gif")}</td></tr>\n'
+        f'<tr><td valign="top">{pif.ren.img.format_art("vruler.gif")}</td><td valign="top">\n'
+        f'<a href="/image/?d={pdir}&f={fn}">\n<img src="/{pdir}/{fn}"></a>\n</td></tr></table>\n')
 
 
 def picker(pif, fn):
     # cycle = pif.form.get_int('cy')
-    root, ext = useful.root_ext(fn.strip())
-    print('<a href="?d=%s">%s</a> / ' % (pif.ren.pic_dir, pif.ren.pic_dir))
-    print('<a href="/%s/%s">%s</a>' % (pif.ren.pic_dir, fn, fn))
-    print('<hr>')
-    print('<form action="upload.cgi">' + pif.create_token())
-
-    imglib.ActionForm(pif).read(pif.form).write(pif, fn)
-
-    print('</form>')
-    print('<hr>')
+    root, ext = useful.fil.root_ext(fn.strip())
+    af = imglib.ActionForm(pif)
+    af.read(pif.form)
+    return (
+        f'<a href="?d={pif.ren.img.pic_dir}">{pif.ren.img.pic_dir}</a> / <a href="/{pif.ren.img.pic_dir}/{fn}">{fn}</a>\n'
+        f'<hr>\n<form action="/upload/">{pif.create_token()}\n'
+        f'{af.write(pif, fn)}</form>\n<hr>\n')
 
 
 def show_var_info(pif, mod_id, var_id):
-    ostr = ''
     if mod_id and var_id:
         var = pif.dbh.fetch_variation(mod_id, var_id)
         if var:
             var = pif.dbh.depref('variation', var)
-            ostr += pif.ren.format_image_sized(
-                mod_id + '-' + var_id, pdir='.' + config.IMG_DIR_VAR,
-                largest=mbdata.IMG_SIZ_MEDIUM, also={'class': 'righty'})
-            ostr += '<br>\n%s:<ul>\n' % var_id
-            ostr += '<li>description: %s\n' % var['text_description']
-            ostr += '<li>base: %s\n' % var['text_base']
-            ostr += '<li>body: %s\n' % var['text_body']
-            ostr += '<li>interior: %s\n' % var['text_interior']
-            ostr += '<li>wheels: %s\n' % var['text_wheels']
-            ostr += '<li>windows: %s\n' % var['text_windows']
-            ostr += '<li>with: %s\n' % var['text_with']
-            ostr += '<li>note: %s %s\n' % (var['note'], var['date'])
-            ostr += '</ul><hr>\n'
-    return ostr
+            img = pif.ren.img.format_sized(f'{mod_id}-{var_id}', pdir=config.ImgDir.VAR.rel,
+                                           largest=mbdata.ImgSiz.MEDIUM, also={'class': 'righty'})
+            return (
+                f"{img}\n<br>\n{var_id}:<ul>\n"
+                f"<li>description: {var['text_description']}"
+                f"<li>base: {var['text_base']}"
+                f"<li>body: {var['text_body']}"
+                f"<li>interior: {var['text_interior']}"
+                f"<li>wheels: {var['text_wheels']}"
+                f"<li>windows: {var['text_windows']}"
+                f"<li>with: {var['text_with']}"
+                f"<li>note: {var['note']} {var['date']}\n"
+                "</ul><hr>\n"
+            )
+    return '\n'
+
+
+# -- promote
+
+
+@basics.cgi_page
+def cgi_promote_main(pif):
+    pif.restrict('a')
+    return imglib.promote_picture(pif, pif.form.get_id('mod'), pif.form.get_id('var'))
 
 
 # -- upload
@@ -202,37 +205,34 @@ ebay_ends = [
 
 
 def grab_url_file(url, pdir, fn='', var='', overwrite=False, desc=''):
-    # print('grab_url_file', 'url', url, 'pdir', pdir, 'fn', fn, 'var', var, 'o/w', overwrite, 'desc', desc)
     url = url.strip()
     found = False
     for ebay_start in ebay_starts:
         for ebay_end in ebay_ends:
             if url.startswith(ebay_start) and url.endswith(ebay_end):
-                # print('webp convert')
                 url = ('http://i.ebayimg.com/images/g/' + url[len(ebay_start):-len(ebay_end)] + '/s-l1600' +
                        url[url.rfind('.'):])
                 found = True
                 break
         if found:
             break
-    useful.write_message(url, '<br>')
+    useful.msg.write(url, '<br>')
     # mass_upload doesn't know the filename.
     upload_log(url, pdir)
-    useful.write_message("Attempting upload...", url, '<br>')
+    useful.msg.write("Attempting upload...", url, '<br>')
     try:
         up = requests.get(url).content
     except Exception as e:
-        if useful.is_header_done():
-            useful.show_error()
-        return f"Error encountered!  File not uploaded. ({e})"
+        if useful.msg.is_header_done():
+            useful.msg.show_error()
+        raise useful.SimpleError(f"Error encountered!  File not uploaded. ({e})")
     if not fn:
         fn = url[url.rfind('/') + 1:].lower()
     elif '.' not in fn:
         fn += url[url.rfind('.'):].lower()
     if '?' in fn:
         fn = fn[:fn.find('?')]
-    # print('saving', pdir, fn, overwrite, '<br>')
-    fn = useful.file_save(pdir, fn, up, overwrite)
+    fn = useful.fil.save(pdir, fn, up, overwrite)
     if fn.endswith('.webp'):
         fn = imglib.webp_to_png(pdir, fn)
     file_log(pdir + '/' + fn, pdir)
@@ -247,11 +247,12 @@ class UploadForm(object):
         self.mod_id = pif.form.get_id('m')
         self.var_id = pif.form.get_id('v') if self.mod_id else ''
         pif.ren.title = 'upload - '
-        pif.ren.pic_dir = self.tdir = pif.form.get_id('d')
+        self.tdir = pif.form.get_raw('d')
+        pif.ren.set_pic_dir(self.tdir)
         if not pif.is_allowed('m'):
             self.tdir = config.INC_DIR
         elif self.mod_id:
-            self.tdir = useful.relpath('.', config.LIB_MAN_DIR, self.mod_id.lower())
+            self.tdir = useful.fil.relpath(config.LibDir.MAN.rel, self.mod_id.lower())
         if self.mod_id:
             pif.ren.title += self.mod_id
             if self.var_id:
@@ -288,7 +289,7 @@ class UploadForm(object):
         self.mass = pif.form.get_exists('mass')
         self.act = pif.form.get_int('act')
         self.y = pif.form.get_str('y')  # I have no idea what this does.
-        image = pif.ren.find_image_file(self.nfn, pdir=self.tdir.replace('lib', 'pic'), largest='e')
+        image = pif.ren.img.find_file(self.nfn, pdir=mbdata.pic_dir(self.tdir), largest='e')
         self.image = image if image else None
         return self
 
@@ -296,40 +297,42 @@ class UploadForm(object):
         var = pif.dbh.fetch_variation(self.mod_id, self.var_id) if self.mod_id and self.var_id else None
         if var:
             var = pif.dbh.depref('variation', var)
-            var['image'] = pif.ren.format_image_sized(
-                self.mod_id + '-' + self.var_id, pdir='.' + config.IMG_DIR_VAR, largest=mbdata.IMG_SIZ_MEDIUM,
+            var['image'] = pif.ren.img.format_sized(
+                f'{self.mod_id}-{self.var_id}', pdir=config.ImgDir.VAR.rel, largest=mbdata.ImgSiz.MEDIUM,
                 also={'class': 'righty'})
         context = {
             'form': self,
             'restrict': restrict,
             'desc': desc,
             'var': var,
-            'edit': pif.ren.format_button_link('edit', 'imawidget.cgi?d=%s&f=%s' % self.image) if self.image else '',
+            'edit': useful.fmt.button(
+                'edit', '/imawidget/', args={'d': self.image[0], 'f': self.image[1]}) if self.image else '',
             'demote': self.image,
         }
         return pif.ren.format_template('upload.html', **context)
 
     def scrape_url_pic(self):
         url = self.scrape
-        print('<br>', url, ':', self.tdir, '<br>')
+        ostr = f'<br>{url} : {self.tdir}<br>\n'
         scrape_re = re.compile(r'''<img src="(?P<img>[^"]*)"''', re.I)
         try:
             up = requests.get(url).text
         except Exception:
-            useful.show_error()
+            useful.msg.show_error()
             return
         url = url[:url.rfind('/') + 1]
         imgs = scrape_re.findall(up)
         sfn = ''
         for img in imgs:
             fn = img[img.rfind('/') + 1:]
-            print(img, self.tdir, fn, '<br>')
+            ostr += f'{img} {self.tdir} {fn}<br>\n'
             if not img.startswith('http://'):
                 img = url + '/' + img
             sfn = grab_url_file(img, self.tdir, fn, overwrite=self.replace)
 
-            print('<center><h3>Added: ' + sfn + '</h3><p>')
-            print('<img src="../%s/%s"></center>' % (self.tdir, sfn))
+            useful.msg.write(f'<center><h3>Added: {sfn}</h3><p>')
+            useful.msg.write(f'<img src="../{self.tdir}/{sfn}"></center>')
+        return ostr
 
     def grab_url_pic(self, pif):
         fn = grab_url_file(self.url, self.tdir, self.nfn, self.var_id, overwrite=self.replace)
@@ -356,7 +359,7 @@ class UploadForm(object):
 
     def save_uploaded_file(self):
         fn = self.calc_filename()
-        fn = useful.file_save(self.tdir, fn, self.fimage, self.replace)
+        fn = useful.fil.save(self.tdir, fn, self.fimage, self.replace)
         if fn.endswith('.webp'):
             fn = imglib.webp_to_png(self.tdir, fn)
         file_log(self.tdir + '/' + fn, self.tdir)
@@ -366,7 +369,7 @@ class UploadForm(object):
         for url in self.url_list:
             grab_url_file(url, self.tdir)
             sys.stdout.flush()
-        print('<hr>')
+        return '<hr>'
 
     def restricted_upload(self, pif):
         direc = config.INC_DIR
@@ -375,7 +378,7 @@ class UploadForm(object):
             fn = grab_url_file(self.url, direc, fn)
             return pif.ren.format_template('blank.html', content=self.thanks(pif, fn))
         elif self.fimage:
-            fn = useful.file_save(direc, fn, self.fimage)
+            fn = useful.fil.save(direc, fn, self.fimage)
             file_log(direc + '/' + fn, direc)
             return pif.ren.format_template('blank.html', content=self.thanks(pif, fn))
         return self.write(pif, restrict=True)
@@ -401,76 +404,68 @@ class UploadForm(object):
 
     def carbon_copy(self, fn):
         if self.cc:
-            useful.file_mover(os.path.join(self.tdir, fn), os.path.join(self.cc, fn), mv=False, ov=False)
+            useful.fil.mover(os.path.join(self.tdir, fn), os.path.join(self.cc, fn), mv=False, ov=False)
 
     def do_demote(self, pif):
         return imglib.demote_picture(pif, self.mod_id, self.var_id)
 
 
-# Product upload:   upload.cgi?d=lib/mattel&n=2015u001&c=2015u001
-# Variation upload: upload.cgi?d=lib/man/mb979&m=MB979&v=Y15
+# Product upload:   /upload/?d=lib/mattel&n=2015u001&c=2015u001
+# Variation upload: /upload/?d=lib/man/mb979&m=MB979&v=Y15
 
 
-@basics.web_page
-def upload_main(pif):
+@basics.cgi_page
+def cgi_upload_main(pif):
     os.environ['PATH'] += ':/usr/local/bin'
     upform = UploadForm().read(pif)
 
     # These will redirect so let's do them before putting anything out.
     if upform.select:
-        raise useful.Redirect('traverse.cgi?g=1&d=%s&man=%s&var=%s&suff=%s&has=%s' % (
-            upform.tdir, upform.mod_id, upform.var_id, upform.suffix, upform.selsearch))
+        raise useful.Redirect(
+            '/traverse/?g=1&'
+            f'd={upform.tdir}&man={upform.mod_id}&var={upform.var_id}&suff={upform.suffix}&has={upform.selsearch}')
     elif upform.fimage:
         if not pif.is_allowed('u'):
-            pif.ren.print_html()
             return upform.restricted_upload(pif)
         fn = upform.save_uploaded_file()
         upform.carbon_copy(fn)
-        raise useful.Redirect('imawidget.cgi?edit=1&d=%s&f=%s&man=%s&newvar=%s&suff=%s&credit=%s' % (
-            upform.tdir, fn, upform.mod_id, upform.var_id, upform.suffix, ''))
+        raise useful.Redirect(
+            '/imawidget/?edit=1&'
+            f'd={upform.tdir}&f={fn}&man={upform.mod_id}&newvar={upform.var_id}&suff={upform.suffix}&credit=')
     elif upform.url:
         credit = ''
         for ac in auto_credits:
             if ac[0] in upform.url:
                 credit = ac[1]
                 break
-        # pif.ren.print_html()  # tmp
-        # print('pif', pif.__dict__, '<br>')
-        # print('upform', upform.__dict__, '<br>')
+        # useful.msg.write('pif', pif.__dict__, '<br>')
+        # useful.msg.write('upform', upform.__dict__, '<br>')
         fn = upform.grab_url_pic(pif)
         upform.carbon_copy(fn)
         # return ''  # tmp
-        raise useful.Redirect('imawidget.cgi?edit=1&d=%s&f=%s&man=%s&newvar=%s&suff=%s&credit=%s' % (
-            upform.tdir, fn, upform.mod_id, upform.var_id, upform.suffix, credit))
+        raise useful.Redirect(
+            '/imawidget/?edit=1&'
+            f'd={upform.tdir}&f={fn}&man={upform.mod_id}&newvar={upform.var_id}&suff={upform.suffix}&credit={credit}')
 
-    pif.ren.print_html()
     pif.ren.set_page_extra(pif.ren.reset_button_js + pif.ren.increment_js + pif.ren.paste_from_clippy_js)
-    useful.write_message(str(pif.form.get_form()))
-    useful.write_message('<hr>')
+    useful.msg.write(str(pif.form.get_form()))
+    useful.msg.write('<hr>')
 
     try:
         if upform.url_list:
-            print(pif.ren.format_head())
-            useful.header_done()
-            print(show_var_info(pif, upform.mod_id, upform.var_id))
-            upform.grab_url_file_list()
-            print(pif.ren.format_tail())
+            return pif.ren.format_template(
+                'blank.html', content=upform.grab_url_file_list() + show_var_info(pif, upform.mod_id, upform.var_id))
         elif upform.scrape:
-            print(pif.ren.format_head())
-            useful.header_done()
-            print(show_var_info(pif, upform.mod_id, upform.var_id))
-            upform.scrape_url_pic()
-            print(pif.ren.format_tail())
+            return pif.ren.format_template(
+                'blank.html', content=upform.scrape_url_pic() + show_var_info(pif, upform.mod_id, upform.var_id))
         elif upform.demote:
-            print(pif.ren.format_head())
-            useful.header_done()
-            print(show_var_info(pif, upform.mod_id, upform.var_id))
-            upform.do_demote(pif)
-            print(pif.ren.format_tail())
+            return pif.ren.format_template(
+                'blank.html', content=upform.do_demote(pif) + show_var_info(pif, upform.mod_id, upform.var_id))
         else:
             return upform.write(pif, desc=upform.comment, restrict=not pif.is_allowed('uma'))
     except OSError:
-        useful.warn('fail:', traceback.format_exc(0))
+        useful.msg.warn('fail:', traceback.format_exc(0))
+        raise
 
 
 # -- imawidget
@@ -483,35 +478,32 @@ def show_editor(pif, eform, pdir=None, fn=None):
         fn = eform.fn
     full_path = os.path.join(pdir, fn)
     if not os.path.exists(full_path):
-        useful.warn('%s not found.' % full_path)
-        return
+        useful.msg.warn(f'{full_path} not found.')
+        return ''
 
-    print('<hr><form action="imawidget.cgi" name="myForm">' + pif.create_token())
-    # imglib.ActionForm(pif).read(pif.form).write(pif, fn)
-    x, y = eform.write(pif, pdir, fn)
+    x, y, ostr = eform.write(pif, pdir, fn)
     full_path = os.path.join(pdir, fn)
-    root, ext = useful.root_ext(fn.strip())
-    print('<table><tr><td></td><td>' + pif.ren.format_image_art('hruler.gif') + '</td></tr>')
-    print('<tr><td valign="top">' + pif.ren.format_image_art('vruler.gif') + '</td><td valign="top">')
+    root, ext = useful.fil.root_ext(fn.strip())
     dic = {'file': pif.secure_host + '/' + full_path, 'width': x, 'height': y}
-    print(javasc.def_edit_app % dic)
-    print('</td></tr></table>')
-    print('<input type="hidden" value="%s" name="f">' % fn)
-    # print('<input type="hidden" value="%s" name="d">' % pdir)
-    print('Debug: <span id="ima_debug">Debug output here.</span>')
-    print('</form><hr>')
+
+    return (
+        f'<hr><form action="/imawidget/" name="myForm">{pif.create_token()}\n{ostr}'
+        f'<table><tr><td></td><td>{pif.ren.img.format_art("hruler.gif")}</td></tr>\n'
+        f'<tr><td valign="top">{pif.ren.img.format_art("vruler.gif")}</td><td valign="top">\n'
+        f'{javasc.def_edit_app % dic}\n'
+        f'</td></tr></table>\n'
+        f'{pif.form.put_hidden_input(f=fn)}\n'  # {"d": pdir}
+        f'Debug: <span id="ima_debug">Debug output here.</span>\n</form><hr>\n')
 
 
-def show_redoer(pif, eform):
-    if not eform.repl:
-        print('<form action="imawidget.cgi" name="myForm">' + pif.create_token())
-        # print('<input type="text" value="" name="q" id="q">')
-        eform.write(pif, edit=False)
-        # print('Bounds:', pif.form.put_text_input('q', 20, value=pif.form.get_str('q')))
-        print('<input type="hidden" value="%s" name="f">' % eform.fn)
-        # print('<input type="hidden" value="%s" name="d">' % eform.tdir)
-        print('</form>')
-        print('<hr>')
+def show_redoer(pif, eform):  # not in use
+    if eform.repl:
+        return ''
+    _, _, ostr = eform.write(pif, edit=False)
+    return f'<form action="/imawidget/" name="myForm">{pif.create_token()}\n' + ostr + (
+        f'{pif.form.put_hidden_input(f=eform.fn)}\n</form>\n<hr>\n')
+    # print('Bounds:', pif.form.put_text_input('q', 20, value=pif.form.get_str('q')))
+    # print('<input type="hidden" value="%s" name="d">' % eform.tdir)
 
 
 class EditForm(imglib.ActionForm):
@@ -567,7 +559,7 @@ class EditForm(imglib.ActionForm):
         self.tdir = pif.form.get_str("d", '.') if pif.is_allowed('avm') else '.'
         if self.tdir.startswith('./'):
             self.tdir = self.tdir[2:]
-        pif.ren.pic_dir = self.tdir
+        pif.ren.set_pic_dir(self.tdir)
         self.nvar = pif.form.get_str("newvar", '')
         self.man = pif.form.get_str("man")
         if not self.man:
@@ -608,20 +600,19 @@ class EditForm(imglib.ActionForm):
         if not self.man and self.nname:
             self.man = self.nname[:self.nname.rfind('.')] if '.' in self.nname else self.nname
             self.man = self.man[2:] if len(self.man) > 1 and self.man[1] == '_' else self.man
-        return self
 
     def read_file(self, q):
-        self.original_size = self.xos, self.yos = imglib.get_size(self.tdir + '/' + self.fn)
-        if not q:
-            q = '0,0,%d,%d' % self.original_size
+        self.original_size = imglib.get_size(self.tdir + '/' + self.fn)
+        self.xos, self.yos = self.original_size
+        q = q or f'0,0,{self.xos},{self.yos}'
         self.x1, self.y1, self.x2, self.y2 = self.q = [int(x) for x in q.split(',')]
 
-        self.root, self.ext = useful.root_ext(self.fn.strip())
+        self.root, self.ext = useful.fil.root_ext(self.fn.strip())
         if self.ot:
             self.ext = self.ot
 
-        if self.tysz in mbdata.imagesizes:
-            self.xts, self.yts = mbdata.imagesizes[self.tysz]
+        if self.tysz in mbdata.ImgSiz.sizes():
+            self.xts, self.yts = mbdata.ImgSiz(self.tysz).size
         if self.wipe:
             self.tysz = 'w'
         elif self.pad:
@@ -649,28 +640,22 @@ class EditForm(imglib.ActionForm):
         self.target_size = self.xts, self.yts = (xts, yts)
 
     def calc_man(self):
-        useful.write_comment('calc_man')
-        pdir = self.tdir
-        if pdir.startswith('./'):
-            pdir = pdir[2:]
-        if not pdir.startswith('/'):
-            pdir = '/' + pdir
-        if pdir.endswith('/'):
-            pdir = pdir[:-1]
+        useful.msg.comment('calc_man')
+        pdir = useful.fil.fix_path(self.tdir)
 
         man = ''
-        if pdir.startswith(config.LIB_MAN_DIR):
+        if pdir.startswith(config.LibDir.MAN.rel):
             man = pdir[pdir.rfind('/') + 1:]
-        elif (pdir.startswith('.' + config.IMG_DIR_PROD_PACK) or
-              pdir.startswith('.' + config.IMG_DIR_PROD_PLAYSET) or
-              pdir.startswith('.' + config.IMG_DIR_SET_PACK) or
-              pdir.startswith('.' + config.IMG_DIR_SET_PLAYSET)):
+        elif (pdir.startswith(config.ImgDir.PROD_PACK.rel) or
+              pdir.startswith(config.ImgDir.PROD_PLAYSET.rel) or
+              pdir.startswith(config.ImgDir.SET_PACK.rel) or
+              pdir.startswith(config.ImgDir.SET_PLAYSET.rel)):
             if self.fn:
                 if len(self.fn) > 2 and self.fn[1] == '_':
                     man = self.fn[2:-4]
                 else:
                     man = self.fn[:-4]
-        elif pdir.startswith('.' + config.IMG_DIR_CAT):
+        elif pdir.startswith(config.ImgDir.CAT.rel):
             if self.fn:
                 if len(self.fn) > 2 and self.fn[1] == '_':
                     man = self.fn[2:-4]
@@ -681,67 +666,67 @@ class EditForm(imglib.ActionForm):
         return man
 
     def write(self, pif, pdir=None, fn=None, edit=True):
-        if not pdir:
-            pdir = self.tdir
-        if not fn:
-            fn = self.fn
-
-        print(pif.ren.format_link('traverse.cgi?d=%s' % pdir, pdir), '/')
-        print(pif.ren.format_link('traverse.cgi?d=%s&f=%s' % (pdir, fn), fn))
-        print(pif.ren.format_button_link("show", os.path.join('/', pdir, fn)))
-        print(pif.ren.format_button_link("upload", "upload.cgi?d=%s&n=%s" % (pdir, fn)))
-        print('<br>')
+        pdir = pdir or self.tdir
+        fn = fn or self.fn
 
         full_path = os.path.join(pdir, fn)
         if not os.path.exists(full_path):
-            useful.warn('%s not found.<br>' % full_path)
+            useful.msg.warn(f'{full_path} not found.<br>')
             return 0, 0
 
         presets = imglib.read_presets(pdir)
+        photogs = [(x['id'], x['name']) for x in pif.dbh.fetch_photographers(config.Flag.ITEM_HIDDEN)]
 
-        xs, ys = super().write(pif, fn)
-        print(pif.form.put_hidden_input(c=useful.url_quote(pif.form.get_str('c', ''), plus=True)))
+        xs, ys, ostr = super().write(pif, fn)
+
+        ostr = (
+            f'{useful.fmt.link(f"/traverse/?d={pdir}", pdir), ' /'}\n'
+            f'{useful.fmt.link(f"/traverse/?d={pdir}&f={fn}", fn)}\n'
+            f'{useful.fmt.button("show", f"/{pdir}/{fn}")}\n'
+            f'{useful.fmt.button("upload", "/upload/", args={'d': pdir, 'n': fn})}\n'
+            f"<br>\n{ostr}{pif.form.put_hidden_input(c=useful.url_quote(pif.form.get_str('c', ''), plus=True))}")
+
         # xs, ys = imglib.get_size(full_path)
         if edit:
-            print('<div class="lefty">')
-            # print('(%d, %d)' % (xs, ys))
-            print(pif.form.put_radio('tysz', [('q', '')], presets.get('tysz', '')))
-            print('x: <input name="x" type="text" size="4" value="%s">' % config.DEFAULT_X_SIZE)
-            print('y: <input name="y" type="text" size="4" value="%s">' % config.DEFAULT_Y_SIZE)
-            print(pif.form.put_radio(
-                'tysz', [(siz, siz.upper()) for siz in mbdata.image_size_types],
-                presets.get('tysz', mbdata.IMG_SIZ_SMALL)))
-            print('-', pif.form.put_checkbox("unlv", [(1, "V")], presets.get("unlv", [])))
-            print(pif.form.put_checkbox("unlh", [(1, "H")], presets.get("unlh", [])))
-            print(pif.form.put_button_input('keep'))
-            print(pif.form.put_checkbox("rl", [(1, "RL")], presets.get("rl", [])))
-            print(pif.form.put_checkbox("rh", [(1, "RH")], presets.get("rh", [])))
-            print(pif.form.put_checkbox("rr", [(1, "RR")], presets.get("rr", [])))
-            print(pif.form.put_checkbox("fh", [(1, "FH")], presets.get("fh", [])))
-            print(pif.form.put_checkbox("fv", [(1, "FV")], presets.get("fv", [])))
-            print(pif.form.put_select('ot', imglib.otypes, 'jpg'))
-            print(pif.form.put_checkbox("pr", [(1, "pr")], presets.get("pr", [])))
-            print('<br>')
-            # print('Name:', pif.form.put_text_input('newname', 20, value=pif.form.get_str('newname', '')))
-            print(pif.form.put_button_input('resize'))
-            print(pif.form.put_button_input('crop'))
-            print(pif.form.put_button_input('crop/shrink', 'shrink'))
-            print(pif.form.put_button_input('wipe'))
-            print(pif.form.put_button_input('pad'))
+            size_radio = pif.form.put_radio(
+                'tysz', mbdata.ImgSiz.select(short=True), presets.get('tysz', mbdata.ImgSiz.SMALL))
+            ostr += (
+                '<div class="lefty">\n'
+                # f'({xs}, {ys})\n'
+                f'{pif.form.put_radio('tysz', [('q', '')], presets.get('tysz', ''))}\n'
+                f'x: {pif.form.put_text_input("x", 4, value=config.DEFAULT_X_SIZE)}\n'
+                f'y: {pif.form.put_text_input("y", 4, value=config.DEFAULT_Y_SIZE)}\n'
+                f'{size_radio}\n - {pif.form.put_checkbox("unlv", [(1, "V")], presets.get("unlv", []))}\n'
+                f'{pif.form.put_checkbox("unlh", [(1, "H")], presets.get("unlh", []))} -\n'
+                # f'{pif.form.put_button_input("keep")}\n'
+                f'{pif.form.put_checkbox("rl", [(1, "RL")], presets.get("rl", []))}\n'
+                f'{pif.form.put_checkbox("rh", [(1, "RH")], presets.get("rh", []))}\n'
+                f'{pif.form.put_checkbox("rr", [(1, "RR")], presets.get("rr", []))}\n'
+                f'{pif.form.put_checkbox("fh", [(1, "FH")], presets.get("fh", []))}\n'
+                f'{pif.form.put_checkbox("fv", [(1, "FV")], presets.get("fv", []))}\n'
+                f'{pif.form.put_select("ot", mbdata.ImgType.otypes(), "jpg")}\n'
+                f'{pif.form.put_checkbox("pr", [(1, "pr")], presets.get("pr", []))}\n<br>\n'
+                # f'{'Name:', pif.form.put_text_input('newname', 20, value=pif.form.get_str('newname', ''))}\n'
+                f'{pif.form.put_button_input("resize")}\n'
+                f'{pif.form.put_button_input("crop")}\n'
+                f'{pif.form.put_button_input("crop/shrink", "shrink")}\n'
+                f'{pif.form.put_button_input("wipe")}\n'
+                f'{pif.form.put_button_input("pad")}\n'
+                f'{pif.form.put_checkbox("repl", [(1, "Replace")], presets.get("repl", []))}\n'
+                f'{pif.form.put_checkbox("save", [(1, "Save")], presets.get("save", []))}\n')
             # if pif.is_allowed('m'):  # pragma: no cover
             #     print('Var: ' + pif.form.put_text_input('v', 8, value=pif.form.get_str('v', '')))
-            print(pif.form.put_checkbox("repl", [(1, "Replace")], presets.get("repl", [])))
-            print(pif.form.put_checkbox("save", [(1, "Save")], presets.get("save", [])))
-        print(pif.form.put_button_input('mass'))
-        print(pif.form.put_button_input('clean'))
-        photogs = [(x['id'], x['name'])
-                   for x in pif.dbh.fetch_photographers(config.FLAG_ITEM_HIDDEN)]
-        print(pif.ren.format_link('/cgi-bin/mass.cgi?tymass=photogs', 'Credit'))
-        print(pif.form.put_select('credit', photogs, selected=self.credit, blank=''))
-        print('Bounds: <input type="text" value="%s" name="q" id="q">' % ','.join([str(x) for x in self.q]))
-        print('<br><span id="ima_info"></span>&nbsp;')
-        print(pif.form.put_hidden_input(cc=presets.get('cc', '')))
-        return xs, ys
+        qf = ",".join([str(x) for x in self.q])
+        ostr += (
+            f'{pif.form.put_button_input('mass')}\n'
+            f'{pif.form.put_button_input('clean')}\n'
+            f'{useful.fmt.link('/mass/photogs/', 'Credit')}\n'
+            f'{pif.form.put_select('credit', photogs, selected=self.credit, blank='')}\n'
+            f'Bounds: {pif.form.put_text_input('q', 80, value=qf, id="q")}\n'
+            f'<br><span id="ima_info"></span>&nbsp;\n'
+            f'{pif.form.put_hidden_input(cc=presets.get('cc', ''))}\n'
+        )
+        return xs, ys, ostr
 
     def save_file(self, ofi):
         nname = self.nname
@@ -756,7 +741,7 @@ class EditForm(imglib.ActionForm):
         pth = os.path.join(self.tdir, nname)
         imglib.simple_save(ofi, pth)
         file_log(nname, self.tdir)
-        print('saving to', pth, '(%d, %d)<br>' % (imglib.get_size(pth)))
+        useful.msg.write(f'saving to {pth} {imglib.get_size(pth)}<br>')
         return nname
 
     def save_presets(self):
@@ -780,7 +765,8 @@ class EditForm(imglib.ActionForm):
             # open(os.path.join(self.tdir, '.ima'), 'w').write(str(presets))
 
     def shape_image(self):
-        print('shape_image', self.pth, self.nname, self.q, self.target_size, self.original_size, self.rf, '<br>')
+        useful.msg.write(
+            'shape_image', self.pth, self.nname, self.q, self.target_size, self.original_size, self.rf, '<br>')
         ofi = imglib.shaper(self.pth, self.nname, self.q, self.target_size, self.original_size, self.rf)
         return self.save_file(ofi)
 
@@ -801,139 +787,135 @@ class EditForm(imglib.ActionForm):
         return self.save_file(ofi)
 
     def mass_clean(self):
-        print('mass_clean', self.pth, '<hr>')
+        useful.msg.write('mass_clean', self.pth, '<hr>')
         nname_root = self.fn
         if '.' in nname_root:
             nname_root = nname_root[:nname_root.rfind('.')]
-        for pref in [mbdata.IMG_SIZ_TINY, mbdata.IMG_SIZ_SMALL, mbdata.IMG_SIZ_MEDIUM, mbdata.IMG_SIZ_LARGE]:
-            nname = nname_root + '_' + pref + ('.' + self.ot) if self.ot else ''
-            useful.file_delete(os.path.join(self.tdir, nname))
+        for pref in mbdata.ImgSiz.common_sizes():
+            nname = f'{nname_root}_{pref.value}{f".{self.ot}" if self.ot else ""}'
+            useful.fil.delete(os.path.join(self.tdir, nname))
 
     def mass_resize(self, pif, desc=''):
-        # print(self.__dict__, '<br>')
+        # pif.ren.message(self.__dict__, '<br>')
         var = self.var.lower()
         man = self.man.lower()
-        print('mass_resize', 'pth', self.pth, 'tdir "%s"' % self.tdir, 'fn', self.fn, 'ot', self.ot,
-              'os', self.original_size, '|', man, var, '<hr>')
+        ostr = (
+            f'mass_resize pth {self.pth} tdir {self.tdir}" fn {self.fn} ot {self.ot} '
+            f'os {self.original_size} | {man} {var}<hr>')
 
         # nname_root = self.man if self.man else self.fn
         nname_root = self.fn
         if self.suff:
             nname_root += '-' + self.suff
-        if len(nname_root) > 2 and nname_root[0] in mbdata.image_size_types and nname_root[1] == '_':
+        if len(nname_root) > 2 and nname_root[0] in mbdata.ImgSiz.sizes() and nname_root[1] == '_':
             nname_root = nname_root[2:]
         if '.' in nname_root:
             nname_root = nname_root[:nname_root.rfind('.')]
         xos, yos = self.original_size
 
         ot = '.' + self.ot if self.ot else self.fn[self.fn.rfind('.') + 1:]
-        ddir = self.dest if self.dest else self.tdir
-        outnam = '_' + nname_root + ot
+        ddir = self.dest or self.tdir
+        outnam = f'_{nname_root}{ot}'
+        tdir = self.tdir[2:] if self.tdir.startswith('./') else self.tdir[1:] if self.tdir.startswith('/') else self.tdir
         self.unlv = False
-        if (self.tdir.startswith('lib/prod/pack') or self.tdir.startswith('./lib/prod/pack') or
-                self.tdir.startswith('lib/set/pack') or self.tdir.startswith('./lib/set/pack') or
-                self.tdir.startswith('lib/prod/playset') or self.tdir.startswith('./lib/prod/playset') or
-                self.tdir.startswith('lib/set/playset') or self.tdir.startswith('./lib/set/playset') or
-                self.tdir.startswith('lib/prod/carry') or self.tdir.startswith('./lib/prod/carry')):
+        if (tdir.startswith('lib/prod/pack') or
+                tdir.startswith('lib/set/pack') or
+                tdir.startswith('lib/prod/playset') or
+                tdir.startswith('lib/set/playset') or
+                tdir.startswith('lib/prod/carry')):
             prefs = 'mlh'
             self.unlv = True
-        elif self.tdir.startswith('lib/prod') or self.tdir.startswith('./lib/prod'):
+        elif tdir.startswith('lib/prod'):
             prefs = 'm'
             self.unlv = True
-        elif self.tdir.startswith('lib/set') or self.tdir.startswith('./lib/set'):
+        elif tdir.startswith('lib/set'):
             prefs = 'smlh'
-        elif self.tdir.startswith('lib/pub') or self.tdir.startswith('./lib/pub'):
+        elif tdir.startswith('lib/pub'):
             self.unlv = True
-            if self.dest == '.' + config.IMG_DIR_BOX or self.tdir == '.' + config.IMG_DIR_BOX:
+            if self.dest == config.ImgDir.BOX.rel or tdir == config.ImgDir.BOX.rel:
                 prefs = 'spm'
             else:
                 prefs = 'smlh'
         else:
-            ddir = '.' + (config.IMG_DIR_VAR if var else config.IMG_DIR_MAN)
+            ddir = config.ImgDir.VAR.rel if var else config.ImgDir.MAN.rel
             prefs = 'tsml'
             outnam = '_' + man + ('-' + var if var else '') + ot
         outnam = outnam.lower()
 
         largest = None
         for pref in prefs:
-            if xos < mbdata.imagesizes[pref][0]:
+            if xos < mbdata.ImgSiz(pref).size_x:
                 break
-            self.nname = nname_root + '_' + pref + ot
-            self.set_target_size(mbdata.imagesizes[pref])
+            self.nname = f'{nname_root}_{pref}{ot}'
+            self.set_target_size(mbdata.ImgSiz(pref).size)
             dnam = pref + outnam
             dpth = os.path.join(ddir, dnam)
-            print('resizing', self.tdir, self.nname, 'to', dpth, '<br>')
+            ostr += f'resizing {tdir}/{self.nname} to {dpth}<br>'
             if self.unlv and self.unlh:
                 nname = self.crop_image()
             elif self.unlv or self.unlh:
                 nname = self.shrink_image()
             else:
                 nname = self.shape_image()
-            useful.file_mover(os.path.join(self.tdir, nname), dpth, mv=True, ov=True)
-            useful.file_touch(dpth)
+            useful.fil.mover(os.path.join(tdir, nname), dpth, mv=True, ov=True)
+            useful.fil.touch(dpth)
             largest = dpth
-            print('<br><img src="/%s"><hr>' % dpth)
+            ostr += f'<br><img src="/{dpth}"><hr>'
 
         # if not var:
-        #     dpth = os.path.join('.' + config.IMG_DIR_MAN_ICON, 'i' + man + '.gif')
-        #     print('creating icon', self.tdir, self.nname, 'to', dpth, '<br>'  # no pif)
+        #     dpth = os.path.join('.' + config.ImgDir.MAN_ICON.top, 'i' + man + '.gif')
+        #     pif.ren.message('creating icon', self.tdir, self.nname, 'to', dpth, '<br>'  # no pif)
         #     imglib.create_icon(pif, man, name='')
-        #     print('<br><img src="/%s"><hr>' % dpth)
+        #     pif.ren.message(f'<br><img src="/{dpth}"><hr>')
 
         if self.mv:
-            useful.file_delete(self.pth, True)
+            useful.fil.delete(self.pth, True)
 
         if largest:  # and log_action:
-            # title = pif.form.get_str('title', '%s-%s' % (eform.man, eform.var))
-            title = '%s-%s' % (self.man, self.var)
+            title = f'{self.man}-{self.var}'
             cred = pif.form.get_str('credit')
             if cred:
                 photog = pif.dbh.fetch_photographer(cred)
-                if photog and not photog['flags'] & config.FLAG_PHOTOGRAPHER_PRIVATE:
+                if photog and not photog['flags'] & config.Flag.PHOTOGRAPHER_PRIVATE:
                     title += ' credited to ' + photog['name']
                 else:
                     cred = ''
-            url = pif.secure_prod + (largest[1:] if largest.startswith('./') else largest)
-            link = pif.secure_prod + '/cgi-bin/vars.cgi?mod=%s&var=%s' % (self.man, self.var)
-            pif.ren.message('Post to Tumblr: ',
-                            tumblr.Tumblr(pif).create_photo(caption=title, source=url, link=link))
-            pif.ren.message('Credit added: ', pif.dbh.write_photo_credit(cred, ddir, self.man, self.var))
+            url = pif.secure_prod + '/' + largest
+            link = f"{pif.secure_prod}/id/{self.man}/{self.var}/"
+            ostr += 'Credit added: ' + str(pif.dbh.write_photo_credit(cred, ddir, self.man, self.var)) + '<br>'
+            ostr += 'Post to Tumblr: ' + tumblr.Tumblr(pif).create_photo(caption=title, source=url, link=link) + '<br>'
 
-        return largest
+        return ostr
 
 
-@basics.web_page
-def imawidget_main(pif):
-    pif.ren.print_html()
+@basics.cgi_page
+def cgi_imawidget_main(pif):
     pif.restrict('v')
 
-    eform = EditForm(pif).read(pif)
+    ostr = ''
+    eform = EditForm(pif)
+    eform.read(pif)
 
-    pif.ren.title = pif.ren.pagetitle = pif.ren.pic_dir + '/' + eform.fn
+    pif.ren.title = pif.ren.pagetitle = f'{pif.ren.img.pic_dir}/{eform.fn}'
     pif.ren.set_page_extra(pif.ren.increment_js)
-    print(pif.ren.format_head())
-    useful.header_done()
 
     if not pif.is_allowed('ma'):
-        print(pif.ren.format_image_required(eform.fn))
-        return
+        raise useful.SimpleError('Unauthorized', status=401)
 
     if eform.fn and os.path.exists(os.path.join(eform.tdir, 'descr.log')):
         # This is for /inc!  If I delete it again, I'll be pissed.
         descs = open(os.path.join(eform.tdir, 'descr.log')).readlines()
         descs = dict([x.strip().split('\t', 1) for x in descs])
         # mod_id, var_id, year, comment
-        print(descs.get(os.path.splitext(eform.fn)[0], '').replace('\t', '<br>'))
-        print('<hr>')
+        ostr += f"{descs.get(os.path.splitext(eform.fn)[0], '').replace('\t', '<br>')}\n<hr>\n"
 
     if eform.keep:
-        picker(pif, eform.fn)
-        print(pif.ren.format_image_required(
-            [eform.fn[:eform.fn.rfind('.')]], suffix=eform.fn[eform.fn.rfind('.') + 1:], also={"border": "0"}), '<br>')
-        print(pif.ren.format_tail())
-        return
+        ostr += picker(pif, eform.fn)
+        ostr += pif.ren.img.format_required(
+            [eform.fn[:eform.fn.rfind('.')]], suffix=eform.fn[eform.fn.rfind('.') + 1:], also={"border": "0"}) + '<br>\n'
+        return pif.ren.format_template('blank.html', content=ostr)
 
-    print(show_var_info(pif, eform.man, eform.var))
+    ostr += show_var_info(pif, eform.man, eform.var)
 
     is_edited = eform.is_edited
     try:
@@ -951,60 +933,59 @@ def imawidget_main(pif):
                     else:
                         nfn = files['graf'][0]
                         break
+            ostr += f'{useful.fmt.link(f'/traverse/?d={eform.tdir}', eform.tdir)}\n'
             if nfn:
-                print(pif.ren.format_link('traverse.cgi?d=%s' % eform.tdir, eform.tdir), '/')
-                print(pif.ren.format_link('traverse.cgi?d=%s&f=%s' % (eform.tdir, eform.fn), eform.fn), '<br>')
-            else:
-                print(pif.ren.format_link('traverse.cgi?d=%s' % eform.tdir, eform.tdir), '/')
+                ostr += f' / {useful.fmt.link(f'/traverse/?d={eform.tdir}&f={eform.fn}', eform.fn)}\n'
+            ostr += '<br>\n'
 
         elif eform.clean:
             eform.mass_clean()
-            show_editor(pif, eform)
+            ostr += show_editor(pif, eform)
         elif eform.mass:
             if eform.man and eform.var:
-                print(
-                    pif.ren.format_button_link("promote", f'editor.cgi?mod={eform.man}&var={eform.var}&promote=1'),
-                    *[x for x in 'TSML' if os.path.exists(f'pic/man/{x}_{eform.man.lower()}.jpg')])
-            eform.mass_resize(pif, "from library")
+                ostr += useful.fmt.button("promote", f'/id/{eform.man}/{eform.var}/promote/')
+                ostr += ''.join([
+                    x for x in 'TSML' if os.path.exists(f'{config.ImgDir.MAN.rel}/{x}_{eform.man.lower()}.jpg')])
+            ostr += eform.mass_resize(pif, "from library")
         elif eform.wipe:
             eform.save_presets()
             eform.fn = eform.wipe_image()
-            show_editor(pif, eform)
+            ostr += show_editor(pif, eform)
         elif eform.pad:
             eform.save_presets()
             eform.fn = eform.pad_image()
-            show_editor(pif, eform)
+            ostr += show_editor(pif, eform)
         elif eform.resize:
             eform.save_presets()
             eform.fn = eform.shape_image()
             # show_redoer(pif, eform)
-            # print(pif.ren.format_image_required([eform.fn], also={"border": "0"}), '<br>')
-            show_editor(pif, eform)
+            # print(pif.ren.img.format_required([eform.fn], also={"border": "0"}), '<br>')
+            ostr += show_editor(pif, eform)
         elif eform.crop:
             eform.save_presets()
             eform.fn = eform.crop_image()
             # show_redoer(pif, eform)
-            # print(pif.ren.format_image_required([eform.fn], also={"border": "0"}), '<br>')
-            show_editor(pif, eform)
+            # print(pif.ren.img.format_required([eform.fn], also={"border": "0"}), '<br>')
+            ostr += show_editor(pif, eform)
         elif eform.shrink:
             eform.save_presets()
             eform.fn = eform.shrink_image()
             # show_redoer(pif, eform)
-            # print(pif.ren.format_image_required([eform.fn], also={"border": "0"}), '<br>')
-            show_editor(pif, eform)
+            # print(pif.ren.img.format_required([eform.fn], also={"border": "0"}), '<br>')
+            ostr += show_editor(pif, eform)
         else:
-            show_editor(pif, eform)
+            ostr += show_editor(pif, eform)
             is_edited = False
     except Exception:
-        useful.show_error()
+        useful.msg.show_error()
         is_edited = False
+        raise
 
     if is_edited:
-        print(pif.ren.format_button_link(
-            'replace',
-            'upload.cgi?act=1&d=%s&f=%s&newname=%s&rename=1&cpmv=m&ov=1' % (eform.tdir, eform.nname, eform.fn)))
+        ostr += useful.fmt.button('replace', '/upload/', args={
+            'act': 1, 'd': eform.tdir, 'f': eform.nname, 'newname': {eform.fn}, 'rename': 1, 'cpmv': 'm', 'ov': 1})
 
-    print(pif.ren.format_tail())
+    return pif.ren.format_template('blank.html', content=ostr)
 
 
 # -- stitch
@@ -1020,14 +1001,14 @@ class StitchForm(object):
         self.fsl = list()
         for file_num in range(0, self.file_count + 1):
             fs = dict()
-            if pif.form.has('fn_%d' % file_num):
-                fs['fn'] = pif.form.get_str('fn_%d' % file_num)
-            fs['n'] = '%d' % file_num
+            if pif.form.has(f'fn_{file_num}'):
+                fs['fn'] = pif.form.get_str(f'fn_{file_num}')
+            fs['n'] = f'{file_num}'
             if file_num < self.file_count - 2:
-                fs['x1'] = pif.form.get_int('x1_%d' % file_num)
-                fs['y1'] = pif.form.get_int('y1_%d' % file_num)
-                fs['x2'] = pif.form.get_int('x2_%d' % file_num)
-                fs['y2'] = pif.form.get_int('y2_%d' % file_num)
+                fs['x1'] = pif.form.get_int(f'x1_{file_num}')
+                fs['y1'] = pif.form.get_int(f'y1_{file_num}')
+                fs['x2'] = pif.form.get_int(f'x2_{file_num}')
+                fs['y2'] = pif.form.get_int(f'y2_{file_num}')
             elif file_num == self.file_count - 2:
                 if pif.form.get_str('q') != '':
                     fs['x1'], fs['y1'], fs['x2'], fs['y2'] = [int(x) for x in pif.form.get_str('q').split(',')]
@@ -1052,7 +1033,7 @@ class StitchForm(object):
     def write(self, pif):
         header = '\n'.join([
             f'{self.fsl}<br>',
-            '<form action="stitch.cgi" name="myForm" onSubmit="return getValueFromApplet()">\n',
+            '<form action="/stitch/" name="myForm" onSubmit="return getValueFromApplet()">\n',
             pif.create_token(),
             pif.form.put_hidden_input(fc=self.file_count + 1),
         ])
@@ -1066,11 +1047,9 @@ class StitchForm(object):
                 name = fn
                 image = '\n'.join([
                     f"X ({fs['x1']}, {fs['x2']}), Y ({fs['y1']}, {fs['y2']})",
-                    pif.form.put_hidden_input(**{'fn_' + num: fn}),
-                    pif.form.put_hidden_input(**{'x1_' + num: fs['x1']}),
-                    pif.form.put_hidden_input(**{'y1_' + num: fs['y1']}),
-                    pif.form.put_hidden_input(**{'x2_' + num: fs['x2']}),
-                    pif.form.put_hidden_input(**{'y2_' + num: fs['y2']})])
+                    pif.form.put_hidden_input({
+                        f'fn_{num}': fn, f'x1_{num}': fs['x1'], f'y1_{num}': fs['y1'],
+                        f'x2_{num}': fs['x2'], f'y2_{num}': fs['y2']})])
             elif fn:
                 fnkey = f"fn_{num}"
                 if 'x1' not in fs and os.path.exists(fn):
@@ -1080,7 +1059,7 @@ class StitchForm(object):
                     fn_size = f'<br>{x}, {y})'
                 name = f'{fn} {fn_size}'
                 image = (f'Nonexistant: {os.getcwd()}/{fn}' if not os.path.exists(fn) else
-                         self.show_widget(fn) + pif.form.put_hidden_input(**{fnkey: fn}))
+                         self.show_widget(fn) + pif.form.put_hidden_input({fnkey: fn}))
             else:
                 fnkey = f"fn_{self.file_count}"
                 name = f"Next: {pif.form.put_text_input(fnkey, 80)}"
@@ -1091,16 +1070,16 @@ class StitchForm(object):
                     'y ' + pif.form.put_text_input('limit_y', 5, value=self.limit_y) +
                     pif.form.put_checkbox('or', [('h', 'horizontal')]))
             entries.append({'name': name, 'image': image})
-        footer = '\n'.join([
-            '<input type="text" value="" name="q" id="q"><br>',  # for imawidget
-            'Debug: <span id="ima_debug">Debug output here.</span>',
-            '</form>'])
+        footer = (
+            f'{pif.form.put_text_input('q', id='q')}<br>\n'  # for imawidget
+            'Debug: <span id="ima_debug">Debug output here.</span>\n'
+            '</form>')
 
         lsection = render.Section(
             colist=columns, range=[render.Range(entry=entries)], noheaders=True,
             header=header,
             footer=footer)
-        return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=[lsection]), nofooter=True)
+        return pif.ren.format_template('simplix.html', listix=render.Listix(section=[lsection]), nofooter=True)
 
     def show_widget(self, filepath):
         x, y = imglib.get_size(filepath)
@@ -1108,18 +1087,15 @@ class StitchForm(object):
         return javasc.def_edit_app % dic
 
     def finish_picture(self, pif):
-        print(pif.form.get_form(), '<hr>')
+        useful.msg.write(pif.form.get_form(), '<hr>')
         for fn in pif.form.get_list('in'):
-            useful.file_mover(fn, '.' + os.path.join(config.TRASH_DIR, fn[fn.rfind('/') + 1:]),
-                              mv=True, inc=True, trash=False)
-        useful.file_mover(pif.form.get_str('f'), pif.form.get_str('o'), mv=True, ov=True)
+            useful.fil.trash(*fn.rsplit('/', -1), silent=False)
+        useful.fil.mover(pif.form.get_str('f'), pif.form.get_str('o'), mv=True, ov=True)
 
     def perform(self, pif):
         if pif.form.has('finish'):
             return self.finish_picture(pif)
         elif pif.form.has('finalize'):
-            print(pif.ren.format_head())
-            useful.header_done()
             return self.finalize_picture(pif)
         else:
             return self.write(pif)
@@ -1131,7 +1107,7 @@ class StitchForm(object):
             final = self.fsl[0]['fn'].rsplit('.', 1)
             final = final[0] + '_st.' + final[1]
         self.fsl = self.fsl[:-2]
-        print(self.fsl)
+        ostr = str(self.fsl)
 
         fa = list()
         minx = miny = None
@@ -1156,18 +1132,18 @@ class StitchForm(object):
             name = fs['fn']
             image = f"X ({fs['x1']}, {fs['x2']}), Y ({fs['y1']}, {fs['y2']})"
             entries.append({'name': name, 'image': image})
-        useful.write_message(f'Stitching... {final}')
+        useful.msg.write(f'Stitching... {final}')
         imglib.stitcher(final, fa, pif.form.get_str('or') == 'h', minx, miny, self.limit_x, self.limit_y, verbose=True)
         time.sleep(2)
-        useful.write_message(' ... Finished.<br>')
+        useful.msg.write(' ... Finished.<br>')
 
         d, f = os.path.split(final)
         ostr = str(show_picture(pif, f, d))    # this right here doesn't work but everything else seems to
         # orig = input_files[0][input_files[0].rfind('/') + 1:]
         ostr += '<br><form>Final resting place:'
         ostr += pif.create_token()
-        ostr += pif.form.put_text_input('o', 80, value='%s' % input_files[0])
-        ostr += pif.form.put_hidden_input(f='%s/%s' % (d, f))
+        ostr += pif.form.put_text_input('o', 80, value=f'{input_files[0]}')
+        ostr += pif.form.put_hidden_input(f='{d}/{f}')
         for fn in input_files:
             ostr += pif.form.put_hidden_input({'in': fn})
         ostr += pif.form.put_button_input('finish')
@@ -1177,14 +1153,12 @@ class StitchForm(object):
             colist=columns, range=[render.Range(entry=entries)], noheaders=True,
             header='',
             footer=ostr)
-        return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=[lsection]), nofooter=True)
+        return pif.ren.format_template('simplix.html', listix=render.Listix(section=[lsection]), nofooter=True)
 
 
-@basics.web_page
-def stitch_main(pif, verbose=False):
-    pif.ren.print_html()
+@basics.cgi_page
+def cgi_stitch_main(pif, verbose=False):
     pif.ren.title = 'stitch'
-
     return StitchForm(verbose).read(pif).perform(pif)
 
 
@@ -1197,11 +1171,11 @@ def casting_pictures(pif, mod_id, direc):
         return ''
     fl.sort()
     olst = [f'<h3>{direc}</h3>']
-    if direc == '.' + config.IMG_DIR_ADD:
-        olst.append(pif.ren.format_button_link('describe', pif.dbh.get_editor_link('attribute_picture',
+    if direc == config.ImgDir.ADD.rel:
+        olst.append(useful.fmt.button('describe', useful.fmt.editor_link('attribute_picture',
                     mod_id=mod_id)) + '<br>')
     for fn in fl:
-        olst.append(f'<a href="/cgi-bin/imawidget.cgi?d={direc}&f={fn[fn.rfind("/") + 1:]}&man={mod_id}">'
+        olst.append(f'<a href="/imawidget/?d={direc}&f={fn[fn.rfind("/") + 1:]}&man={mod_id}">'
                     f'<img src="../{fn}">{fn}</a><br>')
     olst.append('<hr>')
     return '\n'.join(olst)
@@ -1215,41 +1189,39 @@ def lineup_pictures(pif, lup_models):
             mod['filename'] = mod['section.img_format'] % mod['lineup_model.number'] + '.jpg'
             mod['filepath'] = mod['page_info.pic_dir'] + '/' + mod['filename']
             if os.path.exists(mod['filepath']):
-                olst.append('<a href="/cgi-bin/imawidget.cgi?d=%(page_info.pic_dir)s&f=%(filename)s&'
-                            'man=%(lineup_model.mod_id)s"><img src="../%(filepath)s">%(filepath)s</a><br>' % mod)
+                olst.append(useful.fmt.link('/imawidget/', f'<img src="../{mod["filepath"]}">',
+                            args={'d': mod['page_info.pic_dir'], 'f': mod['filename'], 'man': mod['lineup_model.mod_id']}))
     olst.append('<hr>')
     return '\n'.join(olst)
 
 
-@basics.web_page
-def pictures_main(pif):
-    pif.ren.print_html()
+@basics.cgi_page
+def cgi_pictures_main(pif):
     mod_id = pif.form.get_id('m', defval='')
     pif.ren.title = f'pictures - {mod_id}'
-    print(pif.ren.format_head())
-    useful.header_done()
+    ostr = ''
     if mod_id:
         if pif.form.get_bool('t'):
             tilldir = 'lib/tilley'
             prefixes = imglib.get_tilley_file(pif)
             for prefix in prefixes.get(mod_id.lower(), []):
-                print(f'<h3>{prefix}</h3>')
-                imgs = pif.ren.find_image_list(prefix, wc='*', suffix='*', pdir=tilldir)
+                ostr += f'<h3>{prefix}</h3>\n'
+                imgs = pif.ren.img.find_list(prefix, wc='*', suffix='*', pdir=tilldir)
                 for img in imgs:
                     if pif.form.get_bool('import'):
-                        useful.file_mover(os.path.join(tilldir, img),
-                                          os.path.join('lib', 'man', mod_id.lower(), img), mv=True, ov=False)
+                        useful.fil.mover(os.path.join(tilldir, img),
+                                         os.path.join('lib', 'man', mod_id.lower(), img), mv=True, ov=False)
                     else:
-                        print(pif.ren.fmt_img_src(tilldir + '/' + img))
-                    print(f'<br>{img}<br>')
-            print('<a href="?m={}&t=1&import=1">{}</a>'.format(mod_id, pif.form.put_text_button('import')))
+                        ostr += pif.ren.img.format_src(tilldir + '/' + img) + '\n'
+                    ostr += f'<br>{img}<br>\n'
+            ostr += f'<a href="/id/{mod_id}/pics/?t=1&import=1">{pif.form.put_text_button("import")}</a>\n'
         else:
-            for cdir in [config.IMG_DIR_MAN, config.IMG_DIR_VAR, config.IMG_DIR_MAN_ICON, config.IMG_DIR_ADD]:
-                print(casting_pictures(pif, mod_id.lower(), '.' + cdir))
-            print(lineup_pictures(pif, pif.dbh.fetch_casting_lineups(mod_id)))
+            for cdir in [config.ImgDir.MAN.rel, config.ImgDir.VAR.rel, config.ImgDir.MAN_ICON.rel, config.ImgDir.ADD.rel]:
+                ostr += casting_pictures(pif, mod_id.lower(), cdir) + '\n'
+            ostr += lineup_pictures(pif, pif.dbh.fetch_casting_lineups(mod_id)) + '\n'
     else:
-        print('Huh?')
-    print(pif.ren.format_tail())
+        ostr += 'Huh?\n'
+    return pif.ren.format_template('blank.html', content=ostr)
 
 
 # -- icon
@@ -1268,328 +1240,54 @@ def icon_main(pif, *mod_ids):
             if manitem := mandict.get(man.lower()):
                 imglib.create_icon(pif, man.lower(), name or manitem.iconname, title)
             else:
-                print(man, 'not in list')
+                useful.msg.write(man, 'not in list')
     else:
-        print('huh?')
+        useful.msg.write('huh?')
 
 
 # -- bits
 
 
-@basics.web_page
-def bits_main(pif):
+@basics.cgi_page
+def cgi_bits_main(pif):
+    # colors would be cool but not enough to actually work on it
     years = {
-        '1998': {'d': '.' + config.IMG_DIR_PROD_MT_LAUREL, 'p': '1998', 'r': 'ur'},
-        '1999': {'d': '.' + config.IMG_DIR_PROD_MT_LAUREL, 'p': '1999', 'r': 'urd'},
-        '2000': {'d': '.' + config.IMG_DIR_PROD_MT_LAUREL, 'p': '2000', 'r': 'urdab'},
-        '2002': {'d': '.' + config.IMG_DIR_PROD_MT_LAUREL, 'p': '2002', 'r': 'ur'},
-        '2003': {'d': '.' + config.IMG_DIR_PROD_MT_LAUREL, 'p': '2003', 'r': 'ur'},
-        '2004': {'d': '.' + config.IMG_DIR_PROD_MT_LAUREL, 'p': '2004', 'r': 'ur'},
-        '2008': {'d': '.' + config.IMG_DIR_PROD_EL_SEG, 'p': '2008', 'r': 'u'},
-        '2009': {'d': '.' + config.IMG_DIR_PROD_EL_SEG, 'p': '2009', 'r': 'u'},
+        '': {'r': '#'},
+        '1998': {'d': config.ImgDir.PROD_MT_LAUREL.rel, 'p': '1998', 'r': 'ur'},
+        '1999': {'d': config.ImgDir.PROD_MT_LAUREL.rel, 'p': '1999', 'r': 'urd'},
+        '2000': {'d': config.ImgDir.PROD_MT_LAUREL.rel, 'p': '2000', 'r': 'urdab'},
+        '2002': {'d': config.ImgDir.PROD_MT_LAUREL.rel, 'p': '2002', 'r': 'ur'},
+        '2003': {'d': config.ImgDir.PROD_MT_LAUREL.rel, 'p': '2003', 'r': 'ur'},
+        '2004': {'d': config.ImgDir.PROD_MT_LAUREL.rel, 'p': '2004', 'r': 'ur'},
+        '2008': {'d': config.ImgDir.PROD_EL_SEG.rel, 'p': '2008', 'r': 'u'},
+        '2009': {'d': config.ImgDir.PROD_EL_SEG.rel, 'p': '2009', 'r': 'u'},
     }
 
-    colors = {True: "#CCCCCC", False: "#FFFFFF"}
-
-    pif.ren.print_html()
-
-    print("<table>")
-
     yearlist = sorted(years.keys())
+    entries = [
+        {f'{y}-{r}': y for y in yearlist for r in years[y]['r']},
+        {f'{y}-{r}': r.upper() for y in yearlist for r in years[y]['r']},
+    ]
 
-    c = False
-    print("<tr>")
-    print("<th></th>")
-    for y in yearlist:
-        print('<th bgcolor="%s" colspan=%d>%s</th>' % (colors[c], len(years[y]['r']), y))
-        c = not c
-    print("</tr>")
+    entries += [
+        {f'{y}-{r}':
+            f'{a}' if r == '#' else
+            f'<img src="../{f'{years[y]['d']}/{y}{r}s{a:02}.gif'}">'
+            if os.path.exists(f'../htdocs/{years[y]['d']}/{y}{r}s{a:02}.gif') else
+            "&nbsp;" for y in yearlist for r in years[y]['r']} for a in range(1, 21)]
 
-    c = False
-    print("<tr>")
-    print("<th></th>")
-    for y in yearlist:
-        for r in years[y]['r']:
-            print('<th bgcolor="%s">%s</th>' % (colors[c], r.upper()))
-        c = not c
-    print("</tr>")
+    llineup = render.Listix(section=[render.Section(
+        colist=[f'{y}-{r}' for y in yearlist for r in years[y]['r']], range=[render.Range(entry=entries)], noheaders=True)])
 
-    for a in range(1, 21):
-
-        c = False
-        print("<tr>")
-        print('<th bgcolor="%s">%d</th>' % (colors[True], a))
-
-        for y in yearlist:
-            for r in years[y]['r']:
-
-                fmt = "%s/%s%ss%02d.gif"
-                f = fmt % (years[y]['d'], years[y]['p'], r, a)
-
-                cstr = '<th bgcolor="%s">' % (colors[c])
-                if os.path.exists("../htdocs/" + f):
-                    cstr += '<img src="%s">' % ("../" + f)
-                else:
-                    cstr += "&nbsp;"
-                print(cstr + '</th>')
-            c = not c
-        print("</tr>")
-    print("</table>")
-
-
-# -- library
-
-
-def show_library_list(pif, title, tdir, fl):
-    cols = pif.form.get_int("c", 5)
-    if not fl:
-        return
-    clen = (len(fl) - 1) / cols + 1
-    ffl = [fl[(x * clen):((x + 1) * clen)] for x in range(0, cols)]
-    print('<h4>%s (%d)</h4>' % (title, len(fl)))
-    print("<table width=100%><tr valign=top>")
-    for cl in ffl:
-        print("<td width=%d%%>" % (100 / cols))
-        for f in cl:
-            root, ext = useful.root_ext(f.strip())
-            fst = os.stat(tdir + '/' + f)
-            perms = fst[stat.ST_MODE]
-            if f[0] == '.':
-                print('<i>%s</i><br>' % f)
-            elif stat.S_ISDIR(perms):
-                print('<a href="/cgi-bin/traverse.cgi?d=%s">%s</a><br>' % (tdir + '/' + f, f))
-            elif f[-4:] == '.dat':
-                # print('<a href="/cgi-bin/table.cgi?page=%s">%s</a><br>' % (tdir + '/' + f, f))
-                print('<a href="/cgi-bin/traverse.cgi?d=%s&f=%s">%s</a><br>' % (tdir, f, f))
-            elif (perms & 5) == 0:
-                print('%s<br>' % f)
-            elif ext in imglib.itypes:
-                # print('<a href="/cgi-bin/traverse.cgi?d=%s&f=%s">%s</a><br>' % (tdir, f, f))
-                print('<a href="/cgi-bin/imawidget.cgi?d=%s&f=%s">%s</a><br>' % (tdir, f, f))
-            else:
-                print('<a href="../%s">%s</a><br>' % (tdir + '/' + f, f))
-        print("</td>")
-    print("</tr></table>")
-    print('<br><hr>')
-
-
-def show_library_graf(title, tdir, fl):
-    if not fl:
-        return
-
-    print('<h4>%s (%d)</h4>' % (title, len(fl)))
-    fd = {}
-    for f in fl:
-        root, ext = useful.root_ext(f)
-        if root[-2] == '_' and root[-1] in mbdata.image_size_types:
-            root = root[:-2]
-        fd.setdefault(root, [])
-        fd[root].append(f)
-
-    print('<table>')
-    for root in sorted(fd.keys()):
-        fd[root].sort()
-        print('<tr><td>%s</td><td><img src="thumber.cgi?d=%s&f=%s"></td><td>' % (root, tdir, fd[root][0]))
-        for f in fd[root]:
-            perms = os.stat(tdir + '/' + f)[stat.ST_MODE]
-            if (perms & 4) == 0:
-                print('%s<br>' % f)
-            else:
-                print('<a href="imawidget.cgi?d=%s&f=%s&cy=0">%s' % (tdir, f, f))
-        print('</td></tr>')
-        sys.stdout.flush()
-    print('</table>')
-    print('<br><hr>')
-
-
-def show_library_dir(pif, tdir, grafs=0):
-    print('<hr>')
-
-    # dl, gl, ol, sl, xl = imglib.get_dir(tdir)
-    files = imglib.get_dir(tdir)
-
-    show_library_list(pif, files['titles']['dat'], tdir, files['dat'])
-    if grafs:
-        show_library_graf(files['titles']['graf'], tdir, files['graf'])
-    else:
-        show_library_list(pif, files['titles']['graf'], tdir, files['graf'])
-    show_library_list(pif, files['titles']['dat'], tdir, files['dat'])
-    show_library_list(pif, files['titles']['exe'], tdir, files['exe'])
-    show_library_list(pif, files['titles']['other'], tdir, files['other'])
-
-    print('<a href="upload.cgi?d=%s&m=%s">%s</a>' % (tdir, tdir[7:], pif.form.put_text_button('upload')))
-
-    if files['graf']:
-        print('<form action="traverse.cgi">' + pif.create_token())
-        print('<a href="traverse.cgi?g=1&d=%s">%s</a> or ' % (tdir, pif.form.put_text_button('show all pictures')))
-        print('Pattern <input type="text" name="p">')
-        print('<input type="hidden" name="d" value="%s">' % tdir)
-        print(pif.form.put_button_input())
-        print('</form>')
-
-
-imginputs = '<input type="checkbox" name="rm" value="%(f)s"> rm<input type="checkbox" name="mv" value="%(f)s %(b)s"> mv'
-imginput = '''<input type="checkbox" name="rm" value="%(f)s"> rm
-<input type="text" name="ren.%(f)s"> rename
-'''
-
-
-def library_img(pif, args, base=''):  # still uses old-style table formatter.
-    print('<tr>')
-    args.sort()
-    for arg in args:
-        root, ext = useful.root_ext(arg.strip())
-        inp = ''
-        if arg == base:
-            inp = imginputs % {'f': arg, 'b': root + 'z.' + ext}
-        elif base:
-            inp = imginputs % {'f': arg, 'b': base}
-        else:
-            inp = imginput % {'f': arg}
-        inp += ' ' + pif.ren.format_button_link('edit', 'imawidget.cgi?d=%s&f=%s&cy=0' % (pif.ren.pic_dir, arg))
-        inp += ' ' + pif.ren.format_button_link('stitch', 'stitch.cgi?fn_0=%s&submit=1&q=&fc=1' % (
-            pif.ren.pic_dir + '/' + arg))
-        print(pif.ren.format_cell(0, '<a href="../%s/%s">%s</a><br>%s%s' % (
-            pif.ren.pic_dir, arg,
-            pif.ren.format_image_required([root], suffix=ext, also={"border": 0}), arg, inp)))
-    print('</tr>')
-
-
-def show_library_imgs(pif, patt):
-    print('<hr>')
-    print('<form action="traverse.cgi" method="post">' + pif.create_token())
-    plist = patt.split(',')
-    for pent in plist:
-        flist = useful.read_dir(pent, pif.ren.pic_dir)
-        flist.sort()
-        print('<table>')
-        for f in flist:
-            library_img(pif, [f])
-        print('</table>')
-        print('<hr>')
-    print('<input type="hidden" name="d" value="%s">' % pif.ren.pic_dir)
-    print('<input type="hidden" name="sc" value="1">')
-    # print('<input type="hidden" name="pre" value="man">')
-    print(pif.form.put_button_input())
-    print('<a href="upload.cgi?d=%s&r=1">%s</a>' % (pif.form.get_str('d', '.'), pif.form.put_button('upload')))
-    print('</form>')
-
-
-# not functional and not in use
-def show_library_file(pif, fn):
-    if fn.endswith('.dat'):
-        show_library_table(pif, fn)
-    else:
-        show_picture(pif, fn)
-
-
-colors = ["#FFFFFF", "#CCCCCC"]
-
-
-# print('<a href="/cgi-bin/table.cgi?page=%s">%s</a><br>' % (tdir + '/' + f, f))
-def show_library_table(pif, pagename):
-    tablefile = bfiles.SimpleFile(pif.ren.pic_dir + '/' + pagename)
-    cols = ''  # pif.form.get_str('cols', '')
-    h = 0  # pif.form.get_int('h')
-    sorty = pif.form.get_str('sort')
-
-    print('<table>')
-    hdr = ''
-    if h:
-        hdr = tablefile.dblist[0]
-        table = tablefile.dblist[1:]
-    else:
-        table = tablefile.dblist
-
-    if sorty:
-        global sortfield
-        sortfield = int(sorty)
-        table.sort(key=lambda x: x[sortfield].lower())
-
-    row = 0
-    icol = irow = 0
-    if 'y' in cols:
-        icol = cols.find('y')
-    id = ''
-    for line in table:
-        if line[icol] != id:
-            id = line[icol]
-            irow = (irow + 1) % 2
-        if not row:
-            row = h
-            iarg = 0
-            print('<tr>')
-            for ent in range(0, len(hdr)):
-                if ent >= len(cols) or cols[ent].lower() != 'n':
-                    # print("<th>" + hdr[ent] + "</th>")
-                    print('<th bgcolor="#FFFFCC"><a href="table.cgi?page=%s&sort=%d&h=%d&cols=%s">%s</th>' % (
-                        pagename, iarg, h, cols, hdr[ent]))
-                iarg = iarg + 1
-            print("</tr>\n<tr>")
-        print('<tr bgcolor="%s">' % colors[irow])
-        row = row - 1
-        for ent in range(0, len(line)):
-            if ent >= len(cols) or cols[ent].lower() != 'n':
-                print("<td>" + line[ent] + "</td>")
-        print("</tr>")
-    print('</table>')
-
-
-def do_library_action(pif, tdir, fn, act):
-    print('<div class="warning">')
-    nfn = imglib.ActionForm(pif).action(pif, tdir, fn)
-    print('</div><br>')
-    if nfn:
-        show_library_imgs(pif, nfn)
-    else:
-        show_library_dir(pif, tdir, 0)
-
-
-@basics.web_page
-def library_main(pif):
-    os.environ['PATH'] += ':/usr/local/bin'
-    pif.ren.print_html()
-    pif.restrict('a')
-    # pif.ren.title = '<a href="traverse.cgi?d=%s">%s</a>' % (pif.form.get_str("d", '.'), pif.form.get_str("d", '.'))
-    pif.ren.title = pif.ren.pic_dir = pif.form.get_str("d", '.')
-    pif.ren.title += '/' + pif.form.get_str("f", "")
-    graf = pif.form.get_int("g")
-    fnam = pif.form.get_str("f", '')
-    patt = pif.form.get_str("p", '')
-    # cols = pif.form.get_int("c", 5)
-    act = pif.form.get_int('act')
-    # cycle = pif.form.get_int("cy")
-
-    pif.ren.set_page_extra(pif.ren.increment_js)
-    print(pif.ren.format_head())
-    useful.header_done()
-    print(pif.form.get_form())
-    if pif.form.get_str('til'):
-        return tilley_list(pif)
-    elif patt:
-        show_library_imgs(pif, patt)
-    elif act:
-        do_library_action(pif, pif.ren.pic_dir, fnam, act)
-    elif fnam:
-        show_library_file(pif, fnam)
-    else:
-        show_library_dir(pif, pif.ren.pic_dir, graf)
-    print(pif.ren.format_tail())
-
-
-def tilley_list(pif):
-    mod_id = pif.form.get_id('m')
-    url = "/cgi-bin/traverse.cgi?mr=1&lty=mss&til=1&credit=DT&p={}&d={}".format(
-        imglib.get_tilley_file(pif).get(mod_id.lower(), [''])[0] + '*',
-        useful.relpath('.', config.LIB_MAN_DIR, mod_id.lower()))
-    raise useful.Redirect(url)
+    return pif.ren.format_template('simplix.html', listix=llineup)
 
 
 # -- image
 
 
-@basics.web_page
-def image_main(pif):
+@basics.cgi_page
+def cgi_image_main(pif):
+    # this one gets to be a special snowflake
     fpath = os.path.join(pif.form.get_str('d', '.'), pif.form.get_str('f', ''))
     if not os.path.exists(fpath):
         raise useful.SimpleError(f'{fpath} does not exist', status=404)
@@ -1600,23 +1298,24 @@ def image_main(pif):
 # -- thumber
 
 
-@basics.web_page
-def thumber_main(pif):
+@basics.cgi_page
+def cgi_thumber_main(pif):
+    # this one gets to be a special snowflake
     os.environ['PATH'] += ':/usr/local/bin'
 
     # pif.restrict('a')
 
-    print('Content-Type: image/gif')
-    print()
+    print('Content-Type: image/gif\n')
 
     dir = pif.form.get_str('d', '.')
     fil = pif.form.get_str('f', '')
     pth = os.path.join(dir, fil)
 
     x = 100
-    outf = useful.pipe_chain(open(pth),
-                             imglib.import_file(pth) + [["/usr/local/bin/pamscale", "-xsize", str(x)]] +
-                             imglib.export_file('tmp.gif'), stderr=open('/dev/null', 'w'), verbose=False)
+    outf = useful.sub.pipe_chain(
+        open(pth),
+        imglib.import_file(pth) + [["/usr/local/bin/pamscale", "-xsize", str(x)]] +
+        imglib.export_file('tmp.gif'), stderr=useful.sub.open_write_dev_null(), verbose=False)
 
     print(outf)
 
@@ -1626,73 +1325,72 @@ def thumber_main(pif):
 
 def credit_show(pif, cred):
     url = ''
-    if cred['photo_credit.path'] == 'pic/man':
-        url = 'single.cgi?id=%s' % cred['photo_credit.name']
-    elif cred['photo_credit.path'] == 'pic/man/var':
-        url = 'vars.cgi?mod=%s&var=%s' % tuple(cred['photo_credit.name'].split('-', 1))
-    elif cred['photo_credit.path'] == 'pic/man/add':
-        url = 'single.cgi?id=%s' % cred['photo_credit.name'][2:].split('-', 1)[0]
+    if cred['photo_credit.path'] == config.ImgDir.MAN.rel:
+        url = f"/id/{cred['photo_credit.name']}/"
+    elif cred['photo_credit.path'] == config.ImgDir.VAR.rel:
+        mod, var = cred['photo_credit.name'].split('-', 1)
+        url = f"/id/{mod}/{var}/"
+    elif cred['photo_credit.path'] == config.ImgDir.ADD.rel:
+        url = f"/id/{cred['photo_credit.name'][2:].split('-', 1)[0]}/"
     elif cred['photo_credit.path'] in [
-            'pic/prod/lrw', 'pic/prod/lsf', 'pic/prod/univ', 'pic/prod/tyco',
-            'pic/prod/mtlaurel', 'pic/prod/elseg', 'pic/prod/mworld']:
+            config.ImgDir.PROD_EL_SEG.rel, config.ImgDir.PROD_LRW.rel, config.ImgDir.PROD_LSF.rel,
+            config.ImgDir.PROD_MT_LAUREL.rel, config.ImgDir.PROD_MWORLD.rel, config.ImgDir.PROD_TYCO.rel,
+            config.ImgDir.PROD_UNIV.rel]:
         name = cred['photo_credit.name'][2:] if cred['photo_credit.name'][1] == '_' else cred['photo_credit.name']
-        url = 'lineup.cgi?year=%s&region=%s&lty=all#%s' % (name[:4], name[4].upper(), int(name[5:]))
+        url = f'/year/{name[:4]}/{name[4].upper()}/?lty=all#{name[5:]}'
     # elif cred['photo_credit.path'] == 'pic/set/convoy':
-    return '<div class="entry">%s</div>' % (
-        pif.ren.format_link(
-            url,
-            pif.ren.format_image_required(
-                cred['photo_credit.name'], pdir=cred['photo_credit.path'], made=True,
-                largest=mbdata.IMG_SIZ_LARGE, preferred=mbdata.IMG_SIZ_SMALL, also={'width': 200}))
-    )
+    img = pif.ren.img.format_required(
+        cred['photo_credit.name'], pdir=cred['photo_credit.path'], made=True,
+        largest=mbdata.ImgSiz.LARGE, preferred=mbdata.ImgSiz.SMALL, also={'width': 200})
+    return f'<div class="entry">{useful.fmt.link(url, img)}</div>'
 
 
 def photog_ind(pif, photog):
+    img = pif.ren.img.format_required(
+        photog['c.name'], pdir=photog['c.path'], made=True,
+        largest=mbdata.ImgSiz.LARGE, preferred=mbdata.ImgSiz.SMALL, also={'width': 200})
     return (
-        '<div class="entry"><span class="name">%s</span><br><a href="photogs.cgi?id=%s">%s<br>%d credit%s</a></div>' % (
-            pif.ren.format_link(photog['url'], photog['name']), photog['id'],
-            pif.ren.format_image_required(
-                photog['c.name'], pdir=photog['c.path'], made=True,
-                largest=mbdata.IMG_SIZ_LARGE, preferred=mbdata.IMG_SIZ_SMALL, also={'width': 200}),
-            photog['count'], useful.plural(photog['count'])))
+        '<div class="entry">'
+        f'<span class="name">{useful.fmt.link(photog['url'], photog['name'])}</span><br>'
+        f'<a href="/photog/{photog['id']}/">{img}<br>'
+        f'{photog['count']} credit{useful.plural(photog['count'])}</a></div>')
 
 
-@basics.web_page
-def photographers(pif):
-    pif.ren.print_html()
+@basics.cgi_page
+def cgi_photographers(pif):
     photog_id = pif.form.get_str('id')
     header = footer = ''
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
-    pif.ren.hierarchy_append('/cgi-bin/photogs.cgi', 'Photographers')
+    pif.ren.hierarchy_append('/database/', 'Database')
+    pif.ren.hierarchy_append('/photogs/', 'Photographers')
     if photog_id:
         photog = pif.dbh.fetch_photographer_counts(photog_id)
         if not photog:
             raise useful.SimpleError('That photographer was not found.', status=404)
         photog = photog[0]
-        pif.ren.hierarchy_append('/cgi-bin/photogs.cgi?id=%s' % photog_id, photog['name'])
+        pif.ren.hierarchy_append(f'/photogs/{photog_id}/', photog['name'])
         pif.ren.title = photog['name']
         page = pif.form.get_int('p')
         entries = [render.Entry(text=credit_show(pif, x))
                    for x in pif.dbh.fetch_photo_credits_page(photog_id, page=page)]
         if page > 0:
-            footer += pif.ren.format_button_link('previous', 'photogs.cgi?id=%s&p=%d' % (photog_id, page - 1))
+            footer += useful.fmt.button('previous', f'/photog/{photog_id}/{page - 1}/')
         if (page + 1) * 100 < photog['count']:
             if footer:
                 footer += ' - '
-            footer += pif.ren.format_button_link('next', 'photogs.cgi?id=%s&p=%d' % (photog_id, page + 1))
-        header += '%s credit%s' % (photog['count'], useful.plural(photog['count']))
+            footer += useful.fmt.button('next', f'/photog/{photog_id}/{page + 1}/')
+        header += f'{photog['count']} credit{useful.plural(photog['count'])}'
         if photog["count"] > 100:
-            header += ' - Page %d' % (page + 1)
+            header += f' - Page {page + 1}'
         if photog['url']:
-            header += ' - ' + pif.ren.format_button_link('visit website', photog['url'])
+            header += f" - {useful.fmt.button('visit website', photog['url'])}"
     else:
         # hide private
         entries = [render.Entry(text=photog_ind(pif, x)) for x in pif.dbh.fetch_photographer_counts()]
     lsection = render.Section(range=[render.Range(entry=entries)])
     llineup = render.Matrix(section=[lsection], header=header, footer=footer)
-    return pif.ren.format_template('simplematrix.html', nofooter=True,
-                                   llineup=llineup.prep())
+    return pif.ren.format_template('simplix.html', nofooter=True,
+                                   matrix=llineup.prep())
 
 
 # -- commands
@@ -1701,22 +1399,22 @@ def photographers(pif):
 def add_credits(pif, photographer_id, *args):
     for fn in args:
         if '/' not in fn:
-            print('must have path:', fn)
+            useful.msg.write('must have path:', fn)
         else:
             pif.ren.message('Credit added: ', pif.dbh.write_photo_credit(photographer_id, *fn.rsplit('/', 1)))
 
 
 def ren(pth, cas, ov, nv):
-    fl = glob.glob(os.path.join(pth, '?_' + cas + '-' + ov + '.jpg'))
+    fl = glob.glob(os.path.join(pth, f'?_{cas}-{ov}.jpg'))
     for fn in fl:
-        nn = fn[:fn.rfind('-')] + '-' + nv + '.jpg'
+        nn = f"{fn[:fn.rfind('-')]}-{nv}.jpg"
         print('ren', fn, nn)
         if not os.path.exists(nn):
             os.rename(fn, nn)
 
 
 def fix_pix(pif, *caslist):
-    pth = '.' + config.IMG_DIR_VAR
+    pth = config.ImgDir.VAR.rel
     # piclist = []
     casvars = {}
 
@@ -1754,29 +1452,29 @@ def fix_pix(pif, *caslist):
                     found = True
                     break
             if not found:
-                if os.path.exists('.' + useful.relpath(config.LIB_MAN_DIR, cas)):
-                    for src in glob.glob(os.path.join(pth, '?_' + cas + '-' + var + '.jpg')):
-                        if not os.path.exists(useful.relpath('.', config.LIB_MAN_DIR, cas + src[src.rfind('/'):])):
+                if os.path.exists(useful.fil.relpath(config.LibDir.MAN.rel, cas)):
+                    for src in glob.glob(os.path.join(pth, f'?_{cas}-{var}.jpg')):
+                        if not os.path.exists(useful.fil.relpath(config.LibDir.MAN.rel, cas + src[src.rfind('/'):])):
                             print('should rename', src,
-                                  useful.relpath('.', config.LIB_MAN_DIR, cas + src[src.rfind('/'):]))
-                            # os.rename(src, useful.relpath('.', config.LIB_MAN_DIR, cas + src[src.rfind('/'):]))
+                                  useful.fil.relpath(config.LibDir.MAN.rel, cas + src[src.rfind('/'):]))
+                            # os.rename(src, useful.fil.relpath(config.LibDir.MAN.rel, cas + src[src.rfind('/'):]))
                 else:
                     print('    Bad var:', cas, var, [x['variation.var'] for x in dbvars])
 
             for dbvar in dbvars:
                 if not dbvar['variation.picture_id']:
                     fn = dbvar['variation.mod_id'] + '-' + dbvar['variation.var'] + '.jpg'
-                    ensmallen('.' + config.IMG_DIR_VAR, fn)
+                    ensmallen(config.ImgDir.VAR.rel, fn)
 
 
 def ensmallen(pdir, fn):
-    ipth = useful.relpath(pdir, 's_' + fn).lower()
-    opth = useful.relpath(pdir, 't_' + fn).lower()
+    ipth = useful.fil.relpath(pdir, 's_' + fn).lower()
+    opth = useful.fil.relpath(pdir, 't_' + fn).lower()
     if os.path.exists(ipth) and not os.path.exists(opth):
         print('ensmallen', fn)
         pipes = [['/usr/local/bin/jpegtopnm'], ["/usr/local/bin/pamscale", "-xsize", str(100)],
                  ['/usr/local/bin/pnmtojpeg']]
-        open(opth, 'w').write(useful.pipe_chain(open(ipth), pipes))
+        open(opth, 'w').write(useful.sub.pipe_chain(open(ipth), pipes, stderr=None))
 
 
 # ---- count ---------------------------------
@@ -1818,7 +1516,7 @@ def zero(fl):
 
 
 def check_library(pif):
-    fl = os.listdir('lib/man')
+    fl = os.listdir(config.LibDir.MAN.rel)
     ml = [x.lower() for x in pif.dbh.fetch_casting_ids()]
     for f in sorted(set(fl) - set(ml)):
         if not f.endswith('~') and '.' not in f:
@@ -1831,36 +1529,36 @@ def count_images(pif):
     castings = [x.lower() for x in pif.dbh.fetch_casting_ids()]
 
     dirs = [
-        (config.IMG_DIR_ACC, count_all),
-        (config.IMG_DIR_ADD, zero),
-        (config.IMG_DIR_ADS, zero),
-        (config.IMG_DIR_ART, zero),
-        (config.IMG_DIR_BLISTER, count_all),
-        (config.IMG_DIR_BOOK, zero),
-        (config.IMG_DIR_BOX, zero),
-        (config.IMG_DIR_CAT, zero),
-        (config.IMG_DIR_PROD_CODE_2, count_all),
-        (config.IMG_DIR_COLL_43, zero),
-        (config.IMG_DIR_PROD_COLL_64, count_all),
-        (config.IMG_DIR_CONVOY, zero),
-        (config.IMG_DIR_ERRORS, zero),
-        (config.IMG_DIR_MAN_ICON, zero),
-        (config.IMG_DIR_KING, zero),
-        (config.IMG_DIR_LESNEY, zero),
-        (config.IMG_DIR_PROD_LRW, count_blisters),
-        (config.IMG_DIR_PROD_LSF, count_blisters),
-        (config.IMG_DIR_MAKE, zero),
-        (config.IMG_DIR_MAN, count_castings),
-        (config.IMG_DIR_PROD_MWORLD, count_blisters),
-        (config.IMG_DIR_PROD_EL_SEG, count_blisters),
-        (config.IMG_DIR_PROD_MT_LAUREL, count_blisters),
-        (config.IMG_DIR_PROD_PACK, zero),
-        (config.IMG_DIR_PICS, zero),
-        (config.IMG_DIR_PROD_SERIES, count_all),
-        (config.IMG_DIR_SKY, count_all),
-        (config.IMG_DIR_PROD_TYCO, count_blisters),
-        (config.IMG_DIR_PROD_UNIV, count_blisters),
-        (config.IMG_DIR_VAR, count_castings),
+        (config.ImgDir.ACC.top, count_all),
+        (config.ImgDir.ADD.top, zero),
+        (config.ImgDir.ADS.top, zero),
+        (config.ImgDir.ART.top, zero),
+        (config.ImgDir.BLISTER.top, count_all),
+        (config.ImgDir.BOOK.top, zero),
+        (config.ImgDir.BOX.top, zero),
+        (config.ImgDir.CAT.top, zero),
+        (config.ImgDir.PROD_CODE_2.top, count_all),
+        (config.ImgDir.COLL_43.top, zero),
+        (config.ImgDir.PROD_COLL_64.top, count_all),
+        (config.ImgDir.CONVOY.top, zero),
+        (config.ImgDir.ERRORS.top, zero),
+        (config.ImgDir.MAN_ICON.top, zero),
+        (config.ImgDir.KING.top, zero),
+        (config.ImgDir.LESNEY.top, zero),
+        (config.ImgDir.PROD_LRW.top, count_blisters),
+        (config.ImgDir.PROD_LSF.top, count_blisters),
+        (config.ImgDir.MAKE.top, zero),
+        (config.ImgDir.MAN.top, count_castings),
+        (config.ImgDir.PROD_MWORLD.top, count_blisters),
+        (config.ImgDir.PROD_EL_SEG.top, count_blisters),
+        (config.ImgDir.PROD_MT_LAUREL.top, count_blisters),
+        (config.ImgDir.PROD_PACK.top, zero),
+        (config.ImgDir.PICS.top, zero),
+        (config.ImgDir.PROD_SERIES.top, count_all),
+        (config.ImgDir.SKY.top, count_all),
+        (config.ImgDir.PROD_TYCO.top, count_blisters),
+        (config.ImgDir.PROD_UNIV.top, count_blisters),
+        (config.ImgDir.VAR.top, count_castings),
     ]
 
     t = 0
@@ -1877,7 +1575,7 @@ def check_credits(pif):
     creds = pif.dbh.fetch_photo_credits()  # (photographer_id='DT')
     pif.dbh.depref('photo_credit', creds)
     for cred in creds:
-        fn = '/'.join(pif.ren.find_image_file(cred['name'], prefix='s', pdir=cred['path']))
+        fn = '/'.join(pif.ren.img.find_file(cred['name'], prefix='s', pdir=cred['path']))
         if fn == '/':
             print('name not found for', fn)
         elif fn:
@@ -1891,7 +1589,7 @@ def check_credits(pif):
 
 
 def check_orphan_credits(pif):
-    creds = pif.dbh.depref('photo_credit', pif.dbh.fetch_photo_credits(path='pic/man/var'))
+    creds = pif.dbh.depref('photo_credit', pif.dbh.fetch_photo_credits(path=config.ImgDir.VAR.rel))
     credd = {x['name']: x for x in creds}
     vars = {(x['mod_id'] + '-' + x['var']).lower(): x
             for x in pif.dbh.depref('variation', pif.dbh.fetch_variations_bare())}
@@ -1912,9 +1610,9 @@ def set_photog_name(pif, photog_id, name):
 
 
 def resize_pix(pif, newsize, pdir, fn):
-    newx = mbdata.imagesizes[newsize][0]
-    newname = newsize + '_' + fn[2:]
-    open(pdir + '/' + newname, 'wb').write(imglib.resizer(pdir + '/' + fn, newname, x=newx))
+    newx = mbdata.ImgSiz(newsize).size_x
+    newname = f'{newsize}_{fn[2:]}'
+    open(f'{pdir}/{newname}', 'wb').write(imglib.resizer(f'{pdir}/{fn}', newname, x=newx))
 
 
 def add_pattern(pif, pdir, photog, pat):

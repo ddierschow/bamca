@@ -222,3 +222,10 @@
     font-weight: normal;
     font-style: normal;
 }
+
+@font-face {
+  font-family: 'clearview';
+  src: url('fonts/clearview.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+}

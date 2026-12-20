@@ -2,8 +2,7 @@
 {% block page_body %}
 
 {% for section in llineup.section %}
-{{ render.fmt_anchor(section.anchor) }}
-<table class="tb">
+<table class="tb" {% if section.anchor %} id="{{ section.anchor }}"{%- endif %}>
  <tr>
   <th colspan="{{ llineup.columns }}" class="sh">{{ section.name }}</th>
  </tr>
@@ -11,15 +10,13 @@
 {%- for range in section.range -%}
 {%- for entry in range.entry %}
 {% if (loop.index0 % section.columns) == 0 %} <tr class="er">{% endif %}
-  <td width="{{ (100 / section.columns) | int }}%" class="eb">
+  <td width="{{ (100 / section.columns) | int }}%" class="eb toppy">
   <center>
    <table class="entry">
-    <tr>
-    <td class="modelname monospace centerize">{{ entry.id }}</td>
-    </tr>
-    <tr><td><center>
+    <tr><td class="modelname monospace">{{ entry.id }}</td></tr>
+    <tr><td class="center">
      {{ entry.lname }}
-     {{ entry.desclist }}    </center></td></tr>
+     {{ entry.desclist }}</td></tr>
    </table>
   </center>
   </td>

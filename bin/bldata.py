@@ -1,6 +1,8 @@
 lexamples = [
+    ('WW-D', 'prod/lrw/1963w03'),
     ('WW-E', 'prod/lrw/1969u11'),
     ('WW-GBB', 'prod/lsf/1970u25'),
+    ('US-H', 'prod/lsf/1971u05'),
 ]
 
 core = [
@@ -35,7 +37,7 @@ core = [
         [('H', 'red border, yellow background (1971-73)'),
          ('lettering', [
              ('A', '"New MATCHBOX" with wheel, "Superfast" small, with "TESTED" logo (1971)'),
-             ('B', 'New "MATCHBOX" with wheel, no "Superfast", with "TESTED" text (1973)'),
+             ('B', '"New "MATCHBOX" with wheel, no "Superfast", with "TESTED" text (1973)'),
              ('C', '"MATCHBOX" without wheel, "Superfast" large, without "TESTED" (1972)')]),
          ('illustration', [
              ('A', 'MB33 Lamborghini Miura'),
@@ -329,9 +331,9 @@ core = [
              ('A', 'rectangular white space'),
              ('B', 'cityscape with sunburst'),
              ('C', 'smudgy white space'),
-             ('D', 'orange background')])],
+             ('D', 'orange background')])],  # 2003u31 has the Mexican flag in the background
 
-        [('T', 'orange and yellow with older Matchbox logo (late 2005 on)', [
+        [('T', 'orange and yellow with rectangle Matchbox logo (late 2005-2009)', [
          'purple rectangle, "READY FOR ACTION", "MBX METAL"',
          'black and white curved stripe on left side']),
          ('drawing on vehicle(s) on card', [
@@ -339,7 +341,8 @@ core = [
              ('B', 'dump truck, convertible, SUV')]),
          ('model name and number', [
              ('A', 'number written vertically on right side of card'),
-             ('B', 'number written horizontally on right side of card')])],
+             ('B', 'number written horizontally on right side of card')]),
+         'Note: After 2010, blister art was individualized by model and the designs changed almost every year.'],
     ]],
 
     ['CA', 'Canadian Standard Packs 1978-1997', [

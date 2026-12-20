@@ -1,7 +1,6 @@
 #!/usr/local/bin/python
 
 import cgi
-import datetime
 import functools
 import getopt
 import glob
@@ -23,20 +22,20 @@ import useful
 
 config.GURU_ID = ''.join(random.choice('0123456789ABCDEFGHJKLMNPRSTUVWXYZ') for i in range(10))
 
-tb_fmt = """headline = '''{}'''\nguru_id = '{}'\nuri = '''{}'''\ntb = '''\n{}\n'''\nenv = {}\npost = {}\n"""
 
 # --- Web Pages ---------------------------------------------------------
 
 
 def get_page_info(page_id, form_key='', defval='', args='', dbedit=None):
-    return pifile.PageInfoFile(page_id, form_key, defval, args=args, dbedit=dbedit)
+    pif = pifile.PageInfoFile(page_id, form_key, defval, args=args, dbedit=dbedit)
+    return pif
 
 
 def write_traceback_file(pif, e):
     str_tb = traceback.format_exc()
     if pif and pif.unittest:
         return str_tb  # unit testing should not leave tb files sitting around.
-    tb_file_name = os.path.join(config.LOG_ROOT, datetime.datetime.now().strftime('%Y%m%d.%H%M%S.') + config.ENV + '.')
+    tb_file_name = os.path.join(config.LOG_ROOT, useful.fil.fn_dt(sfx=f'.{config.ENV}.'))
     if pif:
         tb_file_name += pif.page_id
     else:
@@ -46,9 +45,13 @@ def write_traceback_file(pif, e):
     if os.environ.get('REQUEST_METHOD') == 'POST':
         cgi_form = cgi.FieldStorage()
         post = '\n'.join([f"{key}={cgi_form[key].value}" for key in cgi_form])
-    erf.write(tb_fmt.format(' '.join([x.strip() for x in traceback.format_exception_only(type(e), e)]),
-              config.GURU_ID, os.environ.get('REQUEST_URI', ''), str_tb,
-              pprint.pformat(os.environ, indent=2, width=132), post))
+    erf.write(
+        f"headline = '''{' '.join([x.strip() for x in traceback.format_exception_only(type(e), e)])}'''\n"
+        f"guru_id = '{config.GURU_ID}'\n"
+        f"uri = '''{os.environ.get('REQUEST_URI', '')}'''\n"
+        f"tb = '''\n{str_tb}\n'''\n"
+        f"env = {pprint.pformat(os.environ, indent=2, width=132)}\n"
+        f"post = {post}\n")
 
     if pif:
         erf.write(pif.error_report())
@@ -58,35 +61,31 @@ def write_traceback_file(pif, e):
 
 def simple_html(status=404):
     if not useful.msg.is_header_done():
-        print('Content-Type: text/html\n\n')
+        print('Content-Type: text/html')
         print('Status:', status, http.client.responses.get(status, ''))
         print()
-    # print('<!--\n' + str(os.environ) + '-->')
-    useful.msg.header_done()
-    useful.msg.comment()
+    useful.msg.header_done(silent=True)
+    if status != 302:
+        useful.msg.comment()
 
 
 def handle_exception(pif, e, header_done=False, write_traceback=True, status_code='unset'):
     log = pif.log if pif and pif.log else logger.Logger()
-    log.exc.error('{} {}'.format(
-        os.environ.get('REMOTE_ADDR', '127.0.0.1'),
-        os.environ.get('REQUEST_URI', 'unknown')))
+    log.exc.error(f"{os.environ.get('REMOTE_ADDR', '127.0.0.1')} {os.environ.get('REQUEST_URI', 'unknown')}")
     str_tb = write_traceback_file(pif, e) if write_traceback else ''
     log_page_call(pif, status_code=status_code)
     if not pif or not pif.ren or not pif.dbh:
         if not header_done:
             simple_html()
-        if str_tb:
-            print('<!--\n' + str_tb + '-->')
+        print(f'<!-- Traceback:\n{str_tb}-->')
         final_exit()
-    pif.dbh.set_health(pif.page_id)
+    pif.dbh.set_health(pif.page_id or 'blank')
     if not useful.msg.is_header_done() and not header_done:
         simple_html()
     useful.msg.header_done()
     useful.msg.comment()
-    if not pif.is_allowed('a'):
-        print('<!--\n' + str_tb + '-->')
-        final_exit()
+    print(f'<!-- Traceback:\n{str_tb}-->')
+    final_exit()
 
 
 def final_exit():
@@ -94,7 +93,7 @@ def final_exit():
     print("An alert has been sent and the problem will be fixed as soon as possible.</h3>")
     # print("<p>We're doing some upgrades, and right now, not everything is playing nicely together.<br>")
     # print("We'll get things going as soon as possible.")
-    print('<p><p>Guru Meditation ID: {}'.format(config.GURU_ID))
+    print(f'<p><p>Guru Meditation ID: {config.GURU_ID}')
     sys.exit()
 
 
@@ -104,16 +103,16 @@ def log_page_call(pif, status_code='unset'):
     status_code = pif.ren.status_printed if pif and pif.ren else status_code
     log = pif.log if pif and pif.log else logger.Logger()
     if os.getenv('HTTP_USER_AGENT', '') in crawls.crawlers:
-        log.bot.info('{} {} {}'.format(os.environ.get('REMOTE_ADDR', '127.0.0.1'),
-                                       os.environ.get('REQUEST_URI', 'unknown'), status_code))
+        log.bot.info(
+            f'{os.environ.get('REMOTE_ADDR', '127.0.0.1')} {os.environ.get('REQUEST_URI', 'unknown')} {status_code}')
         return
     if pif:
         pif.dbh.increment_counter(pif.page_id)
         log.count.info(pif.page_id)
         if pif.is_external_referrer():
             log.refer.info(os.environ['HTTP_REFERER'])
-    log.url.info('{} {} {}'.format(os.environ.get('REMOTE_ADDR', '127.0.0.1'),
-                                   os.environ.get('REQUEST_URI', 'unknown'), status_code))
+    log.url.info(
+        f'{os.environ.get('REMOTE_ADDR', '127.0.0.1')} {os.environ.get('REQUEST_URI', 'unknown')} {status_code}')
     if os.getenv('HTTP_USER_AGENT'):
         log.debug.info(os.getenv('HTTP_USER_AGENT'))
 
@@ -122,8 +121,9 @@ def make_error_page(pif, e):
     status_code = e.status
     pif.ren.format_type = 'error'
     if not useful.msg.is_header_done():
-        pif.ren.print_html(status=e.status)
-    print(pif.ren.format_template('error.html', error=[e.value], status=status_code))
+        print(pif.ren.format_html(status=e.status))
+    str_tb = traceback.format_tb(e.__traceback__)
+    print(pif.ren.format_template('error.html', error=[e.value], status=status_code, traceback=str_tb))
 
 
 # --- Command Lines -----------------------------------------------------
@@ -264,10 +264,11 @@ def get_command_line(switches="", options="", long_options={}, version="", short
 
 
 # Decorator that wraps web page mains.
-def web_page(main_fn):
+def cgi_page(main_fn):
     @functools.wraps(main_fn)
     def call_main(page_id, form_key='', defval='', args='', dbedit=None):
         # useful.msg.comment('PID', os.getpid(), 'GURU', config.GURU_ID)
+        config.MAIN = f'{main_fn.__module__}.{main_fn.__name__}'
         status_code = 'unset'
         pif = None
         try:
@@ -292,17 +293,21 @@ def web_page(main_fn):
             pif.start()
         except useful.SimpleError as e:
             make_error_page(pif, e)
+            return
 
         try:
             if ('/etc/passwd' in os.environ.get('QUERY_STRING', '') or
                     '%2fetc%2fpasswd' in os.environ.get('QUERY_STRING', '').lower()):
                 raise useful.Redirect('https://www.nsa.gov/')
-            ret = main_fn(pif)
+            ret = main_fn(pif) or ''
             if not useful.msg.is_header_done():
-                pif.ren.print_html()
-            if pif.ren.is_html and not pif.ren.diff_run:
-                useful.msg.comment(f"Page: {pif.page_id} Time: {time.time() - pif.start_seconds} Guru: {config.GURU_ID}")
-            if ret and not pif.unittest:
+                print(pif.ren.format_html())
+            if not pif.ren.diff_run and ret:
+                ret = ret.replace(
+                    '$PAGEINFO$',
+                    f"Page: {pif.page_id} ({os.environ.get('SCRIPT_NAME', 'unset')} -> {config.MAIN}) "
+                    f"Time: {time.time() - pif.start_seconds} Guru: {config.GURU_ID}")
+            if not pif.unittest:
                 print(ret)
         except SystemExit:
             pass  # the happiest exception on earth
@@ -310,14 +315,15 @@ def web_page(main_fn):
         except useful.SimpleError as e:
             make_error_page(pif, e)
         except useful.Redirect as e:
+            useful.msg._read_comments()
             if not useful.msg.is_header_done():
                 status_code = 302
-                pif.ren.print_html(status=302)
+                print(pif.ren.format_html(status=302))
             print(pif.ren.format_template('forward.html', url=e.value, delay=e.delay))
         except pymysql.OperationalError as e:
             if not useful.msg.is_header_done():
                 status_code = 500
-                pif.ren.print_html(status=500)
+                print(pif.ren.format_html(status=500))
             print('The database is currently down, and thus, this page is unable to be shown.<p>')
             write_traceback_file(pif, e)
         except Exception as e:
@@ -325,7 +331,8 @@ def web_page(main_fn):
             handle_exception(pif, e, status_code=status_code)
             raise
         useful.msg.header_done(True)
-        useful.msg.comment()
+        if status_code != 302:
+            useful.msg.comment()
         log_page_call(pif, status_code=status_code)
     return call_main
 
@@ -348,6 +355,7 @@ def command_line(main_fn):
                 pif = page_id
             else:
                 pif = get_page_info(page_id, form_key, defval, args, dbedit)
+            pif.privs = set('vuma')
             pif.switch, pif.filelist = switch, filelist
             ret = main_fn(pif)
             useful.msg.comment()
@@ -370,6 +378,7 @@ def process_command_list(page_id='cli', form_key='', defval='', args='', dbedit=
     try:
         switch, filelist = get_command_line(switches, options)
         pif = get_page_info(page_id, form_key, defval, args, dbedit)
+        pif.privs = set('vuma')
         pif.switch, pif.filelist = switch, filelist
         useful.cmd_proc(pif, './' + os.path.split(sys.argv[0])[1], cmds)
     except SystemExit:
@@ -406,7 +415,7 @@ def standalone(main_fn):
 def goaway():
     print('Content-Type: text/html')
     print()
-    print('html><body bgcolor="#FFFFFF"><img src="../pic/gfx/tested.gif"></body></html>')
+    print(f'<html><body bgcolor="#FFFFFF"><img src="{config.ImgDir.ART.top}/tested.gif"></body></html>')
 
 
 if __name__ == '__main__':  # pragma: no cover

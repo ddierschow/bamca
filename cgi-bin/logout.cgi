@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import busers   # noqa: E402
-busers.logout_main('user')
+import cgihook  # noqa: F401
+import busers
+busers.cgi_logout_main('user')

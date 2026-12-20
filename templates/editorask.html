@@ -1,10 +1,11 @@
 {% extends "blank.html" %}
+{%- from "showix.html" import format_button, format_button_input -%}
 
 {% block page_body %}
 
-{{- render.format_button('mass', 'mass.cgi') }}
+{{- format_button('mass', '/mass/') }}
 {% for mass in masses %}
-{{- render.format_button(mass, 'mass.cgi?tymass=' + mass) }}
+{{- format_button(mass, '/mass/' + mass) }}
 {% endfor %}
 
 <div class="askt">
@@ -21,8 +22,8 @@
  </tr>
 {%- endfor %}
 </table>
-{{ render.format_button_input('submit') }}
-{{ render.format_button_input('add') }}
+{{ format_button_input('submit') }}
+{{ format_button_input('add') }}
 </form>
 </div>
 {% endfor %}

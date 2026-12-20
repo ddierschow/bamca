@@ -1,41 +1,37 @@
-body {background-color: #E55515; background-image: url("/pic/bg/bgmap3.gif");}
+body {background-color: #E55515; background-image: url("/pic/bg/bg26.gif"); background-repeat: repeat-y;}
 
-body         {color: #FFFFFF;}
-a:link       {color: #FFFF00;}
-a:visited    {color: #FFFF66;}
-a:active     {color: #FFFF66;}
-a:hover      {color: #FFFF00;}
+body         {color: #FFF;}
+a:link       {color: #FF0;}
+a:visited    {color: #FF6;}
+a:active     {color: #FF6;}
+a:hover      {color: #FF0;}
 
 ul {font-size: large;}
 ul {margin: 4px 0 4px 0;}
 h2 {padding: 0 0 0 0; margin: 0 0 0 0;}
 
 .special {font-size: x-large; width: 100%;}
-.special a {color: #FFFF00;}
-.special td {border-width: 1px; border-style: solid; background-color: #000000;}
+.special a {color: #FF0;}
+.special td {border-width: 1px; border-style: solid; background-color: #000;}
 
-.database {border-width: 1px; border-style: solid; padding: 2px 8px 2px 8px; font-size: xx-large; background-color: #000000;}
+.database {border-width: 1px; border-style: solid; margin: 2px 2px 8px 2px; padding: 1px 8px 1px 8px; font-size: xx-large; background-color: #000;}
 
-.facebook {background-color: #3333FF; color: #FFFFFF; border-color: #FFFFFF;}
-.facebook:link    {color: #FFFFFF; background-color: #3333FF; border-color: #FFFFFF;}
-.facebook:visited {color: #FFFFFF; background-color: #3333FF; border-color: #FFFFFF;}
-.facebook:active  {color: #FFFFFF; background-color: #3333FF; border-color: #FFFFFF;}
-.facebook:hover   {color: #3333FF; background-color: #FFFFFF; border-color: #3333FF;}
+.facebook {background-color: #33F; color: #FFF; border-color: #FFF;}
+.facebook:link    {color: #FFF; background-color: #33F; border-color: #FFF;}
+.facebook:visited {color: #FFF; background-color: #33F; border-color: #FFF;}
+.facebook:active  {color: #FFF; background-color: #33F; border-color: #FFF;}
+.facebook:hover   {color: #33F; background-color: #FFF; border-color: #33F;}
 
-.banner {background-color: #D7350C; color: #FFFFFF; vertical-align: center;
-	border-collapse: collapse; border-color: #FFFFFF; border-width: 8px 0 8px 0; border-style: solid;}
+.banner {background-color: #D7350C; color: #FFF; vertical-align: center;
+	border-collapse: collapse; border-color: #FFF; border-width: 8px 0 8px 0; border-style: solid;}
 .banner img {padding: 0; margin: 0;}
 
-.index {background-color: #D84905; border-radius: 8px;}
+.index {background-color: #C30; border-radius: 8px; padding: 8px; border-color: #FD3; border-width: 5px; border-style: solid;}
 .index td {padding: 8px;}
 
-.picpanel {background-color: #F6F600; color: #CC0000; font-weight: bold; border-radius: 8px;}
+.picpanel {background-color: #F6F600; color: #C00; font-weight: bold; border-radius: 8px;}
 
-.status {width: 100%; background-color: #DDDDFF; font-size: x-large; text-align: center;
-	border-collapse: collapse; border-color: #000000; border-width: 1px; border-style: solid;}
-.status a:link    {color: #000000;}
-.status a:visited {color: #000000;}
-.status a:active  {color: #000000;}
-.status a:hover   {color: #000000;}
+.bottom_buttons {position: relative; vertical-align: middle;}
 
-.login_or_register {margin: 16px; padding: 64px 12px; border-width: 1px; border-style: solid; width: 600px; background-color: #000000; text-align: center; font-size: large;}
+.announce {padding: 8px; border-width: 4px; border-style: solid; border-color: #FD3; border-radius: 4px; margin-left: 40px;}
+.auth {padding: 8px; border-width: 4px; border-style: solid; border-color: #FD3; border-radius: 4px; margin-left: 40px; background-color: #000; color: #FFF; font-size: large;}

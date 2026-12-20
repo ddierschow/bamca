@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block page_body %}
+
+<hr>
+
+<table width="100%">
+
+<tr id="ss">
+  <td class="ss_head sel_head">
+   <center><h2>Super Search</h2></center>
+  </td>
+ </tr>
+
+ <tr><td class="spacer"></td></tr>
+
+ <tr><td class="ss_body sel_body">
+<form action="/search/run/" method="get" name="ss">
+Select what kind of Matchbox lineup you would like to see, then click "SEE THE MODELS".
+<p>
+
+<table><tr><td width="50%" class="toppy">
+<h3>Casting Information</h3>
+
+<table>
+{% for name, field in form.casting %}
+<tr><td>{{ name }}:</td><td>{{ field }}</td></tr>{% endfor %}
+
+<tr><td>Vehicle make:</td>
+<td>
+{% for vm in form.vmake %}{% if not loop.first and not loop.last %}<br>{% endif %}{{ vm }}{% endfor %}
+</td>
+</tr>
+
+<tr><td>Vehicle type:</td></tr>
+<tr><td colspan="2">{{ form.vtype }}</td></tr>
+</table>
+
+</td><td class="toppy">
+<h3>Variation Information</h3>
+<table>
+
+{% for name, field in form.variation %}
+<tr><td>{{ name }}:</td><td>{{ field }}</td></tr>{% endfor %}
+</table>
+
+<hr>
+
+<h3>List Selection</h3>
+<table><tr>
+<td class="hspacer"></td>
+<td>{{ form.listsel.0.0 }}:</td><td>{{ form.listsel.0.1 }}</td>
+<td>{{ form.listsel.1.0 }}:</td><td>{{ form.listsel.1.1 }}</td>
+</tr>
+<tr>
+<td class="hspacer"></td>
+<td>{{ form.listsel.2.0 }}:</td><td>{{ form.listsel.2.1 }}</td>
+</tr>
+</table>
+<br>
+<table class="inset"><tr><td>
+<b>{{ form.note.0 }}</b><br>
+{{ form.note.1 }}
+</td></tr></table>
+</td></tr></table>
+
+{{ form.buttons }}
+
+</form>
+  </td>
+ </tr>
+</table>
+
+{% endblock page_body %}

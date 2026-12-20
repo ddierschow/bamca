@@ -1,22 +1,21 @@
-{%- import "render.html" as render %}
-
-
 {%- macro format_ulist(llist) %}
 {%- if llist.note -%}{{ llist.note }}{%- endif -%}
 {%- for section in llist.section %}
-{{ render.fmt_anchor(section.anchor) }}
+{% if section.anchor %}<i id="{{ section.anchor }}"></i>
+{%- endif %}
 {%- if section.name %}
-<div class="{{ render.class_id('sh', section.id) }}">{{ section.name }}</div>
+<div class="{{ class_id('sh', section.id) }}">{{ section.name }}</div>
 {%- endif %}
 {%- for range in section.range %}
-{{ render.fmt_anchor(range.anchor) }}
-{%- if range.name %}
-  <div class="{{ render.class_id('rh', range.id) }}">{{ range.name }}</div>
+{% if range.anchor %}<i id="{{ range.anchor }}"></i>
 {%- endif %}
-<ul class="{{ render.class_id('tb', section.id) }}">
+{%- if range.name %}
+  <div class="{{ class_id('rh', range.id) }}">{{ range.name }}</div>
+{%- endif %}
+<ul class="{{ class_id('tb', section.id) }}">
 {%- for entry in range.entry %}
 {%- if entry %}
-  <li class="{{ render.class_id('eb', range.id) }}">{{ entry }}</li>
+  <li class="{{ class_id('eb', range.id) }}">{{ entry }}</li>
 {%- endif -%}
 {% endfor %}
 {% if range.note -%}
@@ -39,40 +38,43 @@
 
 
 {%- macro format_listix(llistix) %}
+<div{% if llistix.container %} class="{{ llistix.container }}"{% endif %}>
 {%- if llistix.header -%}{{ llistix.header }}{%- endif -%}
 {%- if llistix.note -%}{{ llistix.note }}{%- endif -%}
 {%- for section in llistix.section %}
-{{- render.fmt_anchor(section.anchor) }}
+{% if section.anchor %}<i id="{{ section.anchor }}"></i>
+{%- endif %}
 {%- if section.header -%}{{ section.header }}{%- endif -%}
-<table class="{{ render.class_id('tb', section.id) }}">
+<table class="{{ class_id('tb', section.id) }}">
 {%- if section.name %}
  <tr>
-  <th{% if section.colist|length > 1 %} colspan="{{ section.colist|length }}"{% endif %} class="{{ render.class_id('sh', section.id) }}">{{ section.name }}</th>
+  <th{% if section.colist|length > 1 %} colspan="{{ section.colist|length }}"{% endif %} class="{{ class_id('sh', section.id) }}">{{ section.name }}</th>
  </tr>
 {%- endif %}
 {%- if not section.noheaders %}
 <tr class="er">
 {%- for col in section.colist %}
-{#-  <th class="{{ render.class_id('eh', section.id) }} {{ render.class_id('eh', range.id) }}">{{ section.headers.get(col, col) }}</th> #}
-  <th class="{{ render.class_id('eh', col, range.id, section.id) }}">{{ section.headers.get(col, col) }}</th>
+{#-  <th class="{{ class_id('eh', section.id) }} {{ class_id('eh', range.id) }}">{{ section.headers.get(col, col) }}</th> #}
+  <th class="{{ class_id('eh', col, range.id, section.id) }}">{{ section.headers.get(col, col) }}</th>
 {%- endfor -%}
 </tr>
 {%- endif %}
 {%- for range in section.range %}
-{{- render.fmt_anchor(range.anchor) }}
+{% if range.anchor %}<i id="{{ range.anchor }}"></i>
+{%- endif %}
 {%- if range.name %}
  <tr>
-  <th{% if section.colist|length > 1 %} colspan="{{ section.colist|length }}"{% endif %} class="{{ render.class_id('sh', range.id) }}">{{ range.name }}</th>
+  <th{% if section.colist|length > 1 %} colspan="{{ section.colist|length }}"{% endif %} class="{{ class_id('sh', range.id) }}">{{ range.name }}</th>
  </tr>
 {%- endif %}
 {%- for entry in range.entry %}
 <tr class="er ln{{ loop.cycle('1', '0') }}">
 {%- if entry %}
 {%- for col in section.colist %}
-  <td class="{{ render.class_id('eb', range.styles.get(col, entry.get('style', '1'))) }}">{{ entry[col] or '&nbsp;' }}</td>
+  <td class="{{ class_id('eb', range.styles.get(col, entry.get('style', '1'))) }}">{{ entry[col] or range.empty }}</td>
 {%- endfor %}
 {%- else %}
-  <td class="{{ render.class_id('eb', range.styles.get(col, entry.get('style', '1'))) }}" colspan="{{ section.colist|length }}"></td>
+  <td class="{{ class_id('eb', range.styles.get(col, entry.get('style', '1'))) }}" colspan="{{ section.colist|length }}"></td>
 {%- endif -%}
 </tr>
 {%- endfor -%}
@@ -100,39 +102,50 @@
 </table>
 {% endif %}
 {% if llistix.footer -%}{{ llistix.footer }}{%- endif -%}
+</div>
 {% endmacro %}
 
 
 
 {%- macro format_matrix(lmatrix, entry_formatter) %}
+<div{% if lmatrix.container %} class="{{ lmatrix.container }}"{% endif %}>
 {%- if lmatrix.header -%}{{ lmatrix.header }}{%- endif -%}
 {%- if lmatrix.section %}
 {%- for section in lmatrix.section %}
-{{ render.fmt_anchor(section.anchor) }}
-<table class="{{ render.class_id('tb', lmatrix.id) }}">
+{% if section.anchor %}<i id="{{ section.anchor }}"></i>
+{%- endif %}
+<table class="{{ class_id('tb', lmatrix.id) }}">
 {%- if section.name %}
  <tr>
-  <th{% if section.columns > 1 %} colspan="{{ section.columns }}"{% endif %} class="{{ render.class_id('sh', section.id) }}">{{ section.name }}</th>
+  <th{% if section.columns > 1 %} colspan="{{ section.columns }}"{% endif %} class="{{ class_id('sh', section.id) }}">{{ section.name }}</th>
  </tr>
 {%- endif -%}
-{%- for range in section.range -%}
-{%- if range.name or range.graphics %}
+{%- for ran in section.range -%}
+{%- if ran.name or ran.graphics %}
  <tr>
+{% if ran.graphics %}
 {%- if section.columns == 1 %}
-  <th class="{{ render.class_id('rh', range.class_name, range.id) }}">{{ range.graphics }}&nbsp;{{ range.name }}&nbsp;</th>
+  <th class="{{ class_id('rh', ran.class_name, ran.id) }}">{{ ran.graphics }}&nbsp;{{ ran.name }}&nbsp;</th>
 {%- elif section.columns == 2 %}
-  <th class="{{ render.class_id('rh', range.class_name, range.id) }}">&nbsp;{{ range.graphics }}&nbsp;</th>
-  <th class="{{ render.class_id('rh', range.class_name, range.id) }}">&nbsp;{{ range.name }}&nbsp;</th>
+  <th class="{{ class_id('rh', ran.class_name, ran.id) }}">&nbsp;{{ ran.graphics }}&nbsp;</th>
+  <th class="{{ class_id('rh', ran.class_name, ran.id) }}">&nbsp;{{ ran.name }}&nbsp;</th>
 {%- else %}
-  <th width="{{ 100 // section.columns }}%" class="{{ render.class_id('rh', range.class_name, range.id) }}">&nbsp;{{ range.graphics }}&nbsp;</th>
-  <th{% if section.columns > 3 %} colspan="{{ section.columns - 2 }}"{% endif %} class="{{ render.class_id('rh', range.class_name, range.id) }}">&nbsp;{{ range.name }}&nbsp;</th>
-  <th width="{{ 100 // section.columns }}%" class="{{ render.class_id('rh', range.class_name, range.id) }}">&nbsp;</th>
+  <th width="{{ 100 // section.columns }}%" class="{{ class_id('rh', ran.class_name, ran.id) }}">&nbsp;{{ ran.graphics }}&nbsp;</th>
+  <th{% if section.columns > 3 %} colspan="{{ section.columns - 2 }}"{% endif %} class="{{ class_id('rh', ran.class_name, ran.id) }}">&nbsp;{{ ran.name }}&nbsp;</th>
+  <th width="{{ 100 // section.columns }}%" class="{{ class_id('rh', ran.class_name, ran.id) }}">&nbsp;</th>
+{%- endif %}
+{% else %}
+{%- if section.columns == 1 %}
+  <th class="{{ class_id('rh', ran.class_name, ran.id) }}">&nbsp;{{ ran.name }}&nbsp;</th>
+{%- else %}
+  <th colspan="{{ section.columns }}" class="{{ class_id('rh', ran.class_name, ran.id) }}">&nbsp;{{ ran.name }}&nbsp;</th>
+{%- endif %}
 {%- endif %}
  </tr>
 {%- endif -%}
-{%- for entry in range.entry %}
+{%- for entry in ran.entry %}
 {%- if entry.firstent %} <tr class="er">{% endif %}
-  <td{%- if not lmatrix.widthauto %} width="{{ entry.width }}"{% endif %} class="{{ render.class_id('eb', range.id, entry.display_id) }} {{ render.class_id('', range.class_name, entry.class_name) }}"{% if entry.colspan > 1 %} colspan="{{ entry.colspan }}"{% endif %}{% if entry.rowspan > 1 %} rowspan="{{ entry.rowspan }}"{% endif %}>
+  <td{%- if not lmatrix.widthauto %} width="{{ entry.width }}"{% endif %} class="{{ class_id('eb', ran.id, entry.display_id) }} {{ class_id('', ran.class_name, entry.class_name) }}"{% if entry.colspan > 1 %} colspan="{{ entry.colspan }}"{% endif %}{% if entry.rowspan > 1 %} rowspan="{{ entry.rowspan }}"{% endif %}>
 {{- entry_formatter(entry) }}
   </td>
 {%- if entry.lastent or loop.last %} </tr>{% endif %}
@@ -152,21 +165,67 @@
 {%- endif %}
 {%- endif %}
 {%- if lmatrix.footer -%}{{ lmatrix.footer }}{%- endif -%}
+</div>
 {%- endmacro %}
 
 
-{%- macro format_brlist(thing) %}
-{%- for ent in thing %}{{ ent }}{% if not loop.last %}<br>{% endif %}
+{%- macro format_brlist(lbrlist) %}
+{%- for ent in lbrlist %}{{ ent }}{% if not loop.last %}<br>{% endif %}
 {%- endfor %}
 {%- endmacro %}
 
 
-{%- macro format_divix(thing) %}
-{%- if thing.name -%}<div class="{{ render.class_id('th', thing.id) }}">{{ thing.name }}</div>{%- endif -%}
-{% for entry in table.entry %}
-<div class="{{ render.class_id('eb', entry.display_id) }} {{ render.class_id('', entry.class_name) }}">
+{%- macro format_divix(ldivix) %}
+{%- if ldivix.name -%}<div class="{%- if ldivix.container -%}{{ ldivix.container }} {%- endif -%}{{ class_id('th', ldivix.id) }}">{{ ldivix.name }}</div>{%- endif -%}
+<div class="tabt">
+{% for entry in ldivix.entry %}
+{% if entry.wrapper %}
+{% set left, right = entry.wrapper.split('{}') %}
+{% else %}
+{% set left, right = '', '' %}
+{% endif %}
+{{ left }}<div class="{{ class_id('eb', entry.display_id) }} {{ class_id('', entry.class_name) }} tabc">
 {{ entry.text }}
-</div>
+</div>{{ right }}
 {% endfor %}
 </div>
 {%- endmacro %}
+
+
+{%- macro format_defix(ldelix) %}
+{%- if ldelix.name -%}<div class="{%- if ldelix.container -%}{{ ldelix.container }} {%- endif -%}{{ class_id('th', ldelix.id) }}">{{ ldelix.name }}</div>{%- endif -%}
+{%- if ldelix.header %}{{ ldelix.header }}{% endif %}
+{% for range in ldelix.range %}
+{{ range.name }}
+<dl>
+{% for entry in range.entry -%}
+<dt>{{ entry.text }}</dt>
+<dd>{{ entry.data }}</dd>
+{% endfor -%}
+</dl>
+{% endfor -%}
+{%- endmacro %}
+
+
+{%- macro format_button(bname, link='') -%}
+{% if link -%}
+<a href="{{ link }}" class="textbutton">{{ bname|replace('_', ' ')|upper }}</a>
+{%- else -%}
+<div class="textbutton">{{ bname|replace('_', ' ')|upper }}</div>
+{%- endif -%}
+{%- endmacro -%}
+
+
+{%- macro format_button_input(bname="submit", also='') -%}
+<button type="submit" name="{{ bname|replace(' ', '_')|lower }}" value="1" class="textbutton">{{ bname|replace('_', ' ')|upper }}</button>
+{%- endmacro -%}
+
+
+{%- macro format_button_reset(form_id, also='') -%}
+<div onClick="ResetForm(document.{{ form_id }})" class="textbutton">RESET</div>
+{%- endmacro %}
+
+
+{%- macro class_id(pfx) -%}
+{{ pfx }}{%- for cid in varargs -%}{% if cid %} {% if pfx %}{{ pfx }}_{% endif %}{{ cid }}{% endif %}{% endfor %}
+{%- endmacro -%}

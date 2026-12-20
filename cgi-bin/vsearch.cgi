@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import varias   # noqa: E402
-varias.run_search('search')
+import cgihook  # noqa: F401
+import varias
+varias.cgi_run_var_search('search')

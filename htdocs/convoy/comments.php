@@ -3,7 +3,7 @@
 <div class="commenttitle">Report or correct variation information</div>
 <div class="commentdesc">Fill out the form below and submit the information.</div><p>
 
-<form method="post" action="/pages/comment.php" name="comment">
+<form method="post" action="/comment/" name="comment">
   Your Name:<br>
   <input type="text" name="myname" size="64"><p>
   Your E-Mail Address:<br>

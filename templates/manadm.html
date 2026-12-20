@@ -3,13 +3,14 @@
 
 {% block page_body %}
 
-<form action="/cgi-bin/admin.cgi" method="post">
+<form action="/ids/admin/" method="post">
 <input type="hidden" name="listtype" value="til">
-<table>
+<table class="tb">
  <tr>
-  <td colspan="6">
+<td>
 {% if not pagetype %}
-Section:
+Section</td>
+  <td colspan="5">
 <select name="section">
 <option value="" SELECTED>Choose a section.
 {% for section in sections %}
@@ -18,16 +19,12 @@ Section:
 <option value="all">All Ranges (slow!)
 </select>
 <input type="submit" name="submit" value="SEE THE MODELS" class="textbutton">
+<input type="checkbox" name="verbose" value="1"> Verbose
 </td></tr>
 <tr>
-<td colspan=6>
-<center><h3>Advanced Settings</h3></center>
-</td></tr>
-<tr>
+<td>Numbers</td>
 <td>
    <input type="radio" name="range" value="all"> All Numbers
-</td>
-<td>
    <input type="radio" name="range" value="some" CHECKED> Some Numbers
 </td>
 <td>starting at:</td>
@@ -61,9 +58,6 @@ Section:
 <td>SF
    <input type="hidden" name="mtype" value="SF">
 </td>
-<td colspan="4">
-   <input type="checkbox" name="pic1" value="1" CHECKED> with pics
-</td>
 </tr>
 <tr>
 <td>Photographer</td>
@@ -76,46 +70,31 @@ Section:
 </select>
    <input type="checkbox" name="photognot" value="1" CHECKED> not &nbsp;
 </td>
-<td colspan="4">
-   <input type="checkbox" name="pic0" value="1" CHECKED> without pics
-</td>
 </tr>
 <tr>
 <td class="toppy">Var Types</td>
-<td colspan="6">
+<td colspan="1">
    <input type="checkbox" name="vtype" value="c" CHECKED> Core (1-75/100/125)<br>
    <input type="checkbox" name="vtype" value="1" CHECKED> Code 1<br>
    <input type="checkbox" name="vtype" value="2"> Code 2<br>
    <input type="checkbox" name="vtype" value="f"> "F" Variations<br>
    <input type="checkbox" name="vtype" value="p"> Other Plants (Brazil, Bulgaria, Hungary, Japan)
 </td>
+<td class="toppy" colspan="4">
+   <input type="checkbox" name="pic1" value="1" CHECKED> with pics<br>
+   <input type="checkbox" name="pic0" value="1" CHECKED> without pics
+</td>
 </tr>
 </table>
-<input type="checkbox" name="verbose" value="1"> Verbose
 
 </form>
 
 <hr>
 
-<form action="/cgi-bin/vars.cgi" method="get">
+<form action="/id/" method="get">
 <input type="hidden" name="vdt" value="1">
 
 Manufacturing ID: <input type="text" name="mod" value="" size="12">
-<input type="submit" name="submit" value="GO" class="textbutton">
-</form>
-
-<hr>
-
-<form action="/cgi-bin/vars.cgi" method="get">
-<input type="hidden" name="vdt" value="1">
-<input type="hidden" name="mbusa" value="1">
-NOT WORKING YET<br>
-Matchbox USA ID:
-<select name="range">
-<option value="RW">(regular wheels)
-<option value="SF" SELECTED>MB
-</select>
-<input type="text" name="rank" value="" size="3">-<input type="text" name="file" value="" size="2">
 <input type="submit" name="submit" value="GO" class="textbutton">
 </form>
 

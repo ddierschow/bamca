@@ -72,7 +72,7 @@ function maplink($arr)
 def_image_selector_js = '''<script type="text/javascript" src="/bin/imageselector.js"></script>\n'''
 def_paste_from_clippy_js = '''<script type="text/javascript" src="/bin/clippypaste.js"></script>\n'''
 
-def_font_awesome_js = '''<script src="https://use.fontawesome.com/a21dc93072.js"></script>\n'''
+# def_font_awesome_js = '''<script src="https://use.fontawesome.com/a21dc93072.js"></script>\n'''
 def_font_awesome_js = '''<script defer src="https://use.fontawesome.com/releases/v6.1.1/js/all.js"></script>\n'''
 
 def_modal_js = '''<script type="text/javascript">
@@ -100,3 +100,21 @@ function init_modal(modal_id) {
 '''
 
 def_modal_js = '''<script type="text/javascript" src="/bin/modal.js"></script>\n'''
+
+
+def_box_example_js = '''<script  language="Javascript">
+function boxExample() {
+    var sel = document.getElementById("boxStyle").value;
+    var examples = [$qex];
+    if (sel == '' || sel == 'all') {
+        document.getElementById("boxImg").setAttribute('class', "hidden");
+    }
+    else {
+        document.getElementById("boxImg").src =
+            "/pic/pub/box/s_" + examples[sel.charCodeAt(0) - 65] + '-' + sel.toLowerCase() +  '.jpg';
+        document.getElementById("boxImg").setAttribute('class', "shown");
+    }
+}
+document.addEventListener("DOMContentLoaded", boxExample, false);
+</script>
+'''

@@ -1,7 +1,5 @@
 #!/usr/local/bin/python
 
-# needs print elimination
-
 import os
 import re
 import urllib
@@ -11,7 +9,6 @@ import config
 import images
 import mannum
 import mbdata
-import mflags
 import render
 import useful
 
@@ -46,19 +43,19 @@ from section where page_id='year.2024' and id like'X.%';
 # ------- mass -----------------------------------------------------
 
 
-@basics.web_page
-def mass(pif):
-    pif.ren.print_html()
+@basics.cgi_page
+def cgi_mass(pif):
     pif.restrict('am')
     pif.ren.set_page_extra(pif.ren.reset_button_js + pif.ren.toggle_display_js)
 
+    useful.msg.write(pif.form.get_form())
     mass_type = pif.form.get_raw('tymass')
     return dict(mass_mains_list).get(mass_type, mass_mains_hidden.get(mass_type, mass_main))(pif)
 
 
 def mass_main(pif):
     if pif.duplicate_form:
-        print('duplicate form submission detected')
+        useful.msg.warn('duplicate form submission detected')
     elif pif.form.has('save'):
         return mass_save(pif)
     elif pif.form.has('select'):
@@ -74,7 +71,7 @@ def mass_ask(pif):
         colist=['title', 'value'], range=[render.Range(entry=entries)], noheaders=True,
         header=pif.form.put_form_start(method='post', token=pif.dbh.create_token()),
         footer=f'{pif.form.put_hidden_input(verbose=1)}{pif.form.put_button_input()}</form>{mass_sections(pif)}')
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=[lsection]), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=[lsection]), nofooter=True)
 
 
 def mass_select(pif):
@@ -85,7 +82,7 @@ def mass_select(pif):
                          order=pif.form.get_raw('order'), tag='mass_select')
     header = pif.form.put_form_start(method='post', token=pif.dbh.create_token())
     header += pif.form.put_hidden_input(table=pif.form.get_raw('table'), select=pif.form.get_raw('select'), verbose=1)
-    footer = pif.form.put_button_input("save") + "</form>"
+    footer = f'{pif.form.put_button_input("save")}</form>'
     entries = []
 
     for row in rows:
@@ -96,7 +93,7 @@ def mass_select(pif):
 
     lsection = render.Section(colist=columns, range=[render.Range(entry=entries)],
                               header=header, footer=footer)
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=[lsection]), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=[lsection]), nofooter=True)
 
 
 def mass_save(pif):
@@ -120,8 +117,8 @@ def mass_save(pif):
     return pif.ren.format_template('blank.html', content='')
 
 
-def mass_type_reinput(pif):
-    return pif.form.put_hidden_input(tymass=pif.form.get_raw('tymass'))
+def make_action(pif):
+    return f"/mass/{pif.form.get_raw('tymass')}/"
 
 
 # ------- variation dates ------------------------------------------
@@ -132,13 +129,13 @@ def dates_main(pif):
         val = pif.form.get_bool(f'c.{mvid}')
         idm = pif.form.get_bool(f'i.{mvid}')
         imp = pif.form.get_str(f's.{mvid}')
-        useful.write_message(mvid, val, idm, imp)
+        useful.msg.write(mvid, val, idm, imp)
         vars = pif.dbh.fetch_variation_bare(*mvid.split('-'))
         if vars:
             var = vars[0]
-            var['variation.flags'] &= ~(config.FLAG_MODEL_VARIATION_VERIFIED | config.FLAG_MODEL_ID_INCORRECT)
-            var['variation.flags'] |= (config.FLAG_MODEL_VARIATION_VERIFIED if val else 0)
-            var['variation.flags'] |= (config.FLAG_MODEL_ID_INCORRECT if idm else 0)
+            var['variation.flags'] &= ~(config.Flag.MODEL_VARIATION_VERIFIED | config.Flag.MODEL_ID_INCORRECT)
+            var['variation.flags'] |= (config.Flag.MODEL_VARIATION_VERIFIED if val else 0)
+            var['variation.flags'] |= (config.Flag.MODEL_ID_INCORRECT if idm else 0)
             var['variation.imported_from'] = imp
             pif.dbh.update_variation_bare(var)
     return pif.ren.format_template('blank.html', content='')
@@ -149,7 +146,7 @@ def dates_main(pif):
 
 def aliases_main(pif):
     if pif.duplicate_form:
-        print('duplicate form submission detected')
+        useful.msg.warn('duplicate form submission detected')
     elif pif.form.has('save'):
         return aliases_final(pif)
     elif pif.form.has('add'):
@@ -169,14 +166,14 @@ def aliases_ask(pif):
     cols = ['pk', 'id', 'type', 'ref_id', 'first_year', 'primary', 'section_id', 'del']
     entries = [
         {
-            'pk': str(x['pk']) + pif.form.put_hidden_input(pk=x['pk']),
-            'id': pif.form.put_text_input("id." + str(x['pk']), 12, value=x['id']),
-            'type': pif.form.put_text_input("type." + str(x['pk']), 16, value=x['type']),
-            'ref_id': pif.form.put_text_input("ref_id." + str(x['pk']), 12, value=x['ref_id']),
-            'first_year': pif.form.put_text_input("first_year." + str(x['pk']), 4, value=x['first_year']),
+            'pk': f"{x['pk']}{pif.form.put_hidden_input(pk=x['pk'])}",
+            'id': pif.form.put_text_input(f"id.{x['pk']}", 12, value=x['id']),
+            'type': pif.form.put_text_input(f"type.{x['pk']}", 16, value=x['type']),
+            'ref_id': pif.form.put_text_input(f"ref_id.{x['pk']}", 12, value=x['ref_id']),
+            'first_year': pif.form.put_text_input(f"first_year.{x['pk']}", 4, value=x['first_year']),
             'primary': pif.form.put_checkbox(
                 f'primary.{x["pk"]}', [('1', '')], checked=['1' if x['flags'] & 2 else '0']),
-            'section_id': pif.form.put_text_input("section_id." + str(x['pk']), 20, value=x['section_id']),
+            'section_id': pif.form.put_text_input(f"section_id.{x['pk']}", 20, value=x['section_id']),
             'del': pif.form.put_checkbox(f'del.{x["pk"]}', [('1', '')]),
         } for x in aliases
     ]
@@ -201,9 +198,9 @@ def aliases_ask(pif):
 #  x['link_line.name']) for x in asslinks])},
 # {'title': '', 'value': pif.form.put_button_input()},
 
-    header = pif.form.put_form_start(name='mass', action='mass.cgi', token=pif.dbh.create_token())
+    header = pif.form.put_form_start(name='mass', action=make_action(pif), token=pif.dbh.create_token())
     header += f'Mod ID: {mod_id}{pif.form.put_hidden_input(mod_id=mod_id)}'
-    footer = mass_type_reinput(pif) + "</form><p>"
+    footer = "</form><p>"
 
     lsections = [
         render.Section(colist=cols, range=[render.Range(entry=entries)], header=header,
@@ -213,11 +210,11 @@ def aliases_ask(pif):
         render.Section(colist=['mod id'], range=[render.Range(entry=copys)], header=header,
                        footer=pif.form.put_button_input('copy') + footer),
     ]
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=lsections), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=lsections), nofooter=True)
 
 
 def aliases_add(pif):
-    print('add', pif.form, '<br>')
+    useful.msg.write('add', pif.form, '<br>')
     mod_id = pif.form.get_raw('mod_id')
     ent = {
         'id': pif.form.get_raw('id.0'),
@@ -227,12 +224,13 @@ def aliases_add(pif):
         'type': pif.form.get_raw('type.0'),
         'flags': 2 if pif.form.get_raw('primary.0') else 0,
     }
-    print(ent, '<br>')
-    print(pif.dbh.add_alias(ent))
+    useful.msg.write(ent, '<br>')
+    useful.msg.write(pif.dbh.add_alias(ent))
+    return pif.ren.format_template('blank.html', content='')
 
 
 def aliases_copy(pif):
-    print('copy', pif.form, '<br>')
+    useful.msg.write('copy', pif.form, '<br>')
     mod_id = pif.form.get_raw('mod_id')
     aliases = pif.dbh.depref('alias', pif.dbh.fetch_aliases(pif.form.get_raw('copy_id.0')))
     adds = [
@@ -246,16 +244,17 @@ def aliases_copy(pif):
         } for x in aliases
     ]
     for ent in adds:
-        print(ent, '<br>')
-        print(pif.dbh.add_alias(ent))
+        useful.msg.write(ent, '<br>')
+        useful.msg.write(pif.dbh.add_alias(ent))
+    return pif.ren.format_template('blank.html', content='')
 
 
 def aliases_final(pif):
     for pk in pif.form.get_list('pk'):
         ent = pif.form.get_dict(end=f'.{pk}')
         if ent.get('del'):
-            print('delete', pk)
-            print(pif.dbh.delete_alias(pk), '<br>')
+            useful.msg.write('delete', pk)
+            useful.msg.write(pif.dbh.delete_alias(pk), '<br>')
         else:
             ent = {
                 'id': ent['id'],
@@ -265,47 +264,43 @@ def aliases_final(pif):
                 'type': ent['type'],
                 'flags': 2 if ent.get('primary') else 0,
             }
-            print('update', pk, ent)
-            print(pif.dbh.update_alias(int(pk), ent), '<br>')
+            useful.msg.write('update', pk, ent)
+            useful.msg.write(pif.dbh.update_alias(int(pk), ent), '<br>')
+    return pif.ren.format_template('blank.html', content='')
 
 
 # ------- add lineup -----------------------------------------------
 
 
 def lineup_desc_main(pif):
-    print(pif.ren.format_head())
-    useful.header_done()
+    ostr = ''
+    useful.msg.header_done()
     # for key in pif.form.keys(start='description.'):
     for root in pif.form.roots(start='description.'):
         # root = key[key.find('.') + 1:]
         lm = pif.dbh.depref('lineup_model', pif.dbh.fetch_lineup_model({'id': root})[0])
-        halfstar = lm['flags'] & config.FLAG_LINEUP_MODEL_MULTI_VARS
+        halfstar = lm['flags'] & config.Flag.LINEUP_MODEL_MULTI_VARS
         if (lm['name'] != pif.form.get_raw(f'description.{root}') or
                 lm['style_id'] != pif.form.get_raw(f'style_id.{root}') or
                 bool(halfstar) != pif.form.get_bool(f'halfstar.{root}')):
-            print('name', root, pif.form.get_raw(f'description.{root}'), lm['name'])
-            print('style', pif.form.get_raw(f'style_id.{root}'), lm['style_id'])
-            print('halfstar', pif.form.get_bool(f'halfstar.{root}'), bool(halfstar))
+            ostr += f"name {root} {pif.form.get_raw('description.' + root)} {lm['name']}\n"
+            ostr += f"style {pif.form.get_raw('style_id.' + root)} {lm['style_id']}\n"
+            ostr += f"halfstar {pif.form.get_bool('halfstar.' + root)} {bool(halfstar)}\n"
             lm['name'] = pif.form.get_raw(f'description.{root}')
             lm['style_id'] = pif.form.get_raw(f'style_id.{root}')
             # i am a terrible person
-            lm['flags'] = ((lm['flags'] & ~config.FLAG_LINEUP_MODEL_MULTI_VARS) |
-                           (config.FLAG_LINEUP_MODEL_MULTI_VARS * pif.form.get_int(f'halfstar.{root}')))
-            print(pif.dbh.update_lineup_model({'id': root}, lm, verbose=True))
-            print('<br>')
-    print(pif.ren.format_tail())
+            lm['flags'] = ((lm['flags'] & ~config.Flag.LINEUP_MODEL_MULTI_VARS) |
+                           (config.Flag.LINEUP_MODEL_MULTI_VARS * pif.form.get_int(f'halfstar.{root}')))
+            ostr += f"{pif.dbh.update_lineup_model({'id': root}, lm, verbose=True)}\n<br>\n"
+    pif.ren.format_template('blank.html', content=ostr)
 
 
 # TODO add base_id/casting_id for new castings
 def add_lineup_main(pif):
     if pif.duplicate_form:
-        print('duplicate form submission detected')
+        useful.msg.warn('duplicate form submission detected')
     elif pif.form.has('save'):
-        print(pif.ren.format_head())
-        useful.header_done()
-        add_lineup_final(pif)
-        print(pif.ren.format_tail())
-        return
+        return pif.ren.format_template("blank.html", content=add_lineup_final(pif))
     elif pif.form.has('num'):
         return add_lineup_list(pif)
     return add_lineup_ask(pif)
@@ -333,7 +328,7 @@ def add_lineup_final(pif):
         'tail': '',
         'description': '',
         'note': ''}
-    print(pid)
+    ostr = f'{pid}\n'
     pif.dbh.insert_or_update_page(pid, verbose=True)
     sid = {
         'id': pif.form.get_raw('region'),
@@ -349,7 +344,7 @@ def add_lineup_final(pif):
         'link_format': pif.form.get_raw('link_fmt'),
         'img_format': '',
         'note': ''}
-    print(sid)
+    ostr += f"{sid}\n"
     pif.dbh.insert_or_update_section(sid, verbose=True)
 
     for key in pif.form.keys(start='mod_id.'):
@@ -357,14 +352,15 @@ def add_lineup_final(pif):
         mid = {
             'mod_id': pif.form.get_raw(key),
             'number': num,
-            'style_id': pif.form.get_raw('style_id.' + num),
+            'style_id': pif.form.get_raw(f'style_id.{num}'),
             'sub_id': '',
             'region': pif.form.get_raw('region'),
             'year': pif.form.get_raw('year'),
             'page_id': pif.form.get_raw('page_id'),
-            'name': pif.form.get_raw('name.' + num)}
-        print(mid)
+            'name': pif.form.get_raw(f'name.{num}')}
+        ostr += f"{mid}\n"
         pif.dbh.insert_lineup_model(mid, newonly=False)
+    return ostr
 
 
 def add_lineup_list(pif):
@@ -382,15 +378,15 @@ def add_lineup_list(pif):
         {'title': 'Region:', 'value': pif.form.put_text_input("region", 4, 4, value=region)},
         {'title': 'Picture Directory:', 'value': pif.form.put_text_input("picdir", 80, 80)},
         {'title': 'Section Title:', 'value': pif.form.put_text_input(
-            "sec_title", 80, 80, value='Matchbox %s %s Lineup' % (year, mbdata.regions[region]))},
+            "sec_title", 80, 80, value=f'Matchbox {year} {mbdata.Region[region]} Lineup')},
         {'title': 'Link Format:', 'value': pif.form.put_text_input(
-            "link_fmt", 20, 20, value='%s%s%%03d' % (year[2:], region.lower()))},
+            "link_fmt", 20, 20, value=f'{year[2:]}{region.lower()}%03d')},
         {'title': 'Columns:', 'value': pif.form.put_text_input("cols", 1, 1)},
         {'title': '', 'value': pif.form.put_button_input('save')},
     ]
     lsections = [render.Section(
         colist=['title', 'value'], range=[render.Range(entry=entries)], note='Page and Section', noheaders=True,
-        header=pif.form.put_form_start(action='mass.cgi', token=pif.dbh.create_token()))]
+        header=pif.form.put_form_start(action=make_action(pif), token=pif.dbh.create_token()))]
     entries = []
     for cnt, mod, style_id, name in modlist:
         cnt = int(cnt)
@@ -401,12 +397,11 @@ def add_lineup_list(pif):
             'style_id': pif.form.put_text_input(f"style_id.{cnt}", 3, 3, value=style_id),
             'name': pif.form.put_text_input(f"name.{cnt}", 64, 64, value=name),
         })
-    footer = mass_type_reinput(pif)
-    footer += "</form>"
+    footer = "</form>"
     lsections.append(render.Section(
         colist=['number', 'mod_id', 'style_id', 'name'], range=[render.Range(entry=entries)],
         note='Models', footer=footer))
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=lsections), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=lsections), nofooter=True)
 
 
 # ------- add lineup_model -----------------------------------------
@@ -414,11 +409,9 @@ def add_lineup_list(pif):
 
 def add_lm_main(pif):
     if pif.duplicate_form:
-        add_lm_save(pif)
-        print('duplicate form submission detected')
+        useful.msg.warn('duplicate form submission detected')
     elif pif.form.has('save'):
-        add_lm_save(pif)
-        return
+        return pif.ren.format_template("blank.html", content=add_lm_save(pif))
     elif pif.form.has('mod_id') and pif.form.has('year') and pif.form.has('region'):
         return add_lm_enter(pif)
     return add_lm_ask(pif)
@@ -438,35 +431,22 @@ def add_lm_ask(pif):
 def add_lm_enter(pif):
     year = pif.form.get_raw('year')
     region = pif.form.get_raw('region')
-    pg = pif.dbh.fetch_page('year.' + year)
+    pg = pif.dbh.fetch_page(f'year.{year}')
     if not pg:
         raise useful.SimpleError("no page", status=404)
-    secs = pif.dbh.fetch_sections({'page_id': pg['id']})
+    secs = pif.dbh.fetch_sections(page_id=pg['id'])
     if not secs:
         raise useful.SimpleError("no secs", status=404)
     tab = pif.dbh.get_table_data('lineup_model')
     var_id = pif.form.get_raw('var_id')
-    mod_id = pif.form.get_raw('mod_id')
-    mod = pif.dbh.make_man_item(pif.dbh.fetch_casting(mod_id))
     number = pif.form.get_int('number')
     if not number and region:
         number = useful.lowest_unused_number(
             [x['lineup_model.number'] for x in pif.dbh.fetch_lineup_models_bare(year=year, region=region)])
-    regions = [x['id'] for x in secs]
 
-    return build_simple_kv_listix(pif, [
-        ('Page ID:', pif.form.put_text_input("page_id", 32, 32, value=f'year.{year}')),
-        ('Mod ID:', pif.form.put_text_input("mod_id", 24, 24, value=mod_id)),
-        ('Number:', pif.form.put_text_input("number", 4, 4, value=number)),
-        ('Display Order:', pif.form.put_text_input("display_order", 4, 4, value=number)),
-        ('Flags:', pif.form.put_checkbox('flags', tab.bits['flags'], useful.bit_list(0, format='{:04x}'))),
-        ('Style:', pif.form.put_text_input("style_id", 4)),
-        ('Sub ID:', pif.form.put_text_input("sub_id", 12, 12, value='')),
-        ('Picture ID:', pif.form.put_text_input("picture_id", 12, 12, value='')),
-        ('Region:', pif.form.put_checkbox('region', zip(regions, regions), checked=[region])),
-        ('Year:', pif.form.put_text_input("year", 6, 6, value=year)),
-        ('Name:', pif.form.put_text_input("name", 64, 64, value=mod.name)),
-        ('Subname:', pif.form.put_text_input("subname", 64, 64)),
+    model_fields = [(tab.title[x], y) for x, y in pif.create_model_form('lineup_model')]
+
+    return build_simple_kv_listix(pif, model_fields + [
         ('&nbsp;', ''),
         ('Variation:', pif.form.put_text_input("var_id", 8, 8, value=var_id)),
         ('Category:', pif.form.put_text_input("category", 8, 8)),
@@ -475,9 +455,6 @@ def add_lm_enter(pif):
 
 
 def add_lm_save(pif):
-    print(pif.ren.format_head())
-    useful.header_done()
-
     lm = pif.form.get_dict(['mod_id', 'sub_id', 'number', 'display_order', 'style_id', 'picture_id',
                             'year', 'name', 'subname', 'page_id'])
     vs = pif.form.get_dict(['mod_id', 'var_id', 'category'])
@@ -486,14 +463,15 @@ def add_lm_save(pif):
     lm['flags'] = pif.form.get_bits('flags')
     regions = pif.form.get_list('region')
 
+    ostr = ''
     for region in regions:
         lm['region'] = region
-        lm['base_id'] = lm['year'] + region + '%03d' % int(lm['number'])
-        print(pif.dbh.insert_lineup_model(lm, newonly=False))
+        lm['base_id'] = f"{lm['year']}{region}{lm['number']:03d}"
+        ostr += f'{pif.dbh.insert_lineup_model(lm, newonly=False)}\n'
         if vs['var_id']:
             vs['sec_id'] = lm['region'].replace('.', '')
-            print(vs, pif.dbh.update_variation_select(vs))
-    print(pif.ren.format_tail())
+            ostr += f"{vs} {pif.dbh.update_variation_select(vs)}\n"
+    return ostr
 
 
 # ------- add lm_series -----------------------------------------
@@ -503,13 +481,9 @@ def add_lm_series_main(pif):
     region = 'X.11'
     page_id = pif.form.get_raw('page_id')
     section_id = pif.form.get_raw('section_id')
-    useful.write_message(pif.form)
+    useful.msg.write(pif.form)
     if pif.form.get_raw('save'):
-        print(pif.ren.format_head())
-        useful.header_done()
-        add_lm_series_final(pif)
-        print(pif.ren.format_tail())
-        return
+        return pif.ren.format_template("blank.html", content=add_lm_series_final(pif))
     elif pif.form.get_raw('year'):
         return add_lm_series_form(pif, page_id, section_id, region)
     return add_lm_series_ask(pif, page_id, section_id)
@@ -529,22 +503,19 @@ def add_lm_series_form(pif, page_id, section_id, region):
     year = pif.form.get_raw('year')
     page = pif.dbh.fetch_page(id=page_id)
     section = pif.dbh.fetch_section(page_id=page_id, sec_id=section_id)
-    useful.write_message('page', str(page))
-    useful.write_message('section', str(section))
+    useful.msg.write('page', str(page))
+    useful.msg.write('section', str(section))
     lm_list = pif.dbh.fetch_lineup_models_bare(year=year, region=region)
     num = len(lm_list) + 1
 
-    header = '<hr>\n'
-    header += str(pif.form) + '<hr>\n'
-    header += '<form action="mass.cgi" method="post">\n' + pif.create_token()
-    header += '<input type="hidden" name="verbose" value="1">\n'
-    header += '<input type="hidden" name="tymass" value="lm_series">\n'
+    header = f'<hr>\n{str(pif.form)}<hr>\n<form action="/mass/lm_series/" method="post">\n'
+    header += f'{pif.create_token()}{pif.form.put_hidden_input(verbose=1)}\n'
 
     linmod = pif.dbh.depref('lineup_model', pif.dbh.fetch_lineup_model(
-        where=f"mod_id='{page_id}' and sub_id='{section_id}'"))
+        where={'mod_id': f'"{page_id}"', 'sub_id': f'"{section_id}"'}))
     linmod = linmod[0] if linmod else {
         'id': 0,  # delete later
-        'base_id': '%sX11%02d' % (year, num),
+        'base_id': f'{year}X11{num:02}',
         'mod_id': page_id,
         'number': num,
         'display_order': num,
@@ -553,43 +524,41 @@ def add_lm_series_form(pif, page_id, section_id, region):
         'sub_id': section_id,
         'region': region,
         'year': year,
-        'name': page.get('title', '') + ' - ' + section.get('name'),
-        'page_id': 'year.' + year,
+        'name': f"{page.get('title', '')} - {section.get('name')}",
+        'page_id': f'year.{year}',
     }
     linmod['flags'] = linmod['flags'] or 0
 
     llistix = render.Listix(note=header)
     llistix.section.append(entry_form(pif, 'lineup_model', linmod))
 
-    footer = ''
-    footer += pif.form.put_button_input("save")
+    footer = pif.form.put_button_input("save")
     footer += '</form>\n'
-    footer += pif.ren.format_button_link('see',
-                                         f"lineup.cgi?year={year}&region=U&listtype=&lty=series&submit=1") + ' '
-    footer += pif.ren.format_button_link('edit',
-                                         f"editor.cgi?table=section&id={region}&page_id=year.{year}") + '<br>'
+    footer += useful.fmt.button('see', f"/year/{year}/U/", args={'listtype': '', 'lty': 'series', 'submit': 1}) + ' '
+    footer += useful.fmt.button('edit', "/editor/section/", args={'id': region, 'page_id': f'year.{year}'}) + '<br>'
     for lm in sorted(lm_list, key=lambda x: x['lineup_model.number']):
         footer += f"{lm['lineup_model.number']}. {lm['lineup_model.name']} ({lm['lineup_model.display_order']})<br>\n"
     footer += f'Image: {page_id.replace(".", "_")}-{section_id}'
     llistix.section[-1].footer = footer
 
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 def add_lm_series_final(pif):
+    ostr = ''
     values = pif.dbh.make_values('lineup_model', pif.form, 'lineup_model.')
     values['flags'] = values['flags'] or 0
     if pif.form.get_int('lineup_model.id'):
-        print('update line_model', values, '<br>')
-        pif.dbh.update_lineup_model({'id': pif.form.get_int('lineup_model.id')}, values)
+        ostr += f"update line_model {values}<br>"
+        ostr += f"{pif.dbh.update_lineup_model({'id': pif.form.get_int('lineup_model.id')}, values)}\n"
     else:
-        print('new line_model', values, '<br>')
-        linmod = pif.dbh.fetch_lineup_model(
-            where="mod_id='%s' and sub_id='%s'" % (values['mod_id'], values['sub_id']))
+        ostr += f'new line_model {values} <br>\n'
+        linmod = pif.dbh.fetch_lineup_model(where={"mod_id": f"'{values['mod_id']}'", "sub_id": f"'{values['sub_id']}'"})
         if not linmod:  # goddamn bounciness
             del values['id']
-            print('already<br>')
+            ostr += 'already<br>\n'
             pif.dbh.insert_lineup_model(values)
+    return ostr
 
 
 # ------- add matrix_model -----------------------------------------
@@ -597,11 +566,9 @@ def add_lm_series_final(pif):
 
 def add_mm_main(pif):
     if pif.duplicate_form:
-        add_mm_save(pif)
-        print('duplicate form submission detected')
+        useful.msg.warn('duplicate form submission detected')
     elif pif.form.has('save'):
-        add_mm_save(pif)
-        return
+        return pif.ren.format_template("blank.html", content=add_mm_save(pif))
     elif pif.form.has('mod_id') and pif.form.has('page_id') and pif.form.has('section'):
         return add_mm_enter(pif)
     return add_mm_ask(pif)
@@ -638,7 +605,7 @@ def add_mm_enter(pif):
         ('Display Order:', pif.form.put_text_input("display_order", 4, 4, value=number)),
         ('Range ID:', pif.form.put_text_input("range_id", 4, 4, value=number)),
         ('Mod ID:', pif.form.put_text_input("mod_id", 24, 24, value=mod.id)),
-        ('Flags:', pif.form.put_checkbox('flags', tab.bits['flags'], useful.bit_list(0, format='{:04x}'))),
+        ('Flags:', pif.form.put_checkbox('flags', tab.bits['flags'], useful.bit_list(0, digits=4))),
         ('Sub ID:', pif.form.put_text_input("sub_id", 20, 20, value='')),
         ('Style:', pif.form.put_text_input("style_id", 4)),
         ('Shown ID:', pif.form.put_text_input("shown_id", 12)),
@@ -653,9 +620,6 @@ def add_mm_enter(pif):
 
 
 def add_mm_save(pif):
-    print(pif.ren.format_head())
-    useful.header_done()
-
     mm = pif.form.get_dict([
         'page_id', 'section_id', 'display_order', 'range_id', 'mod_id', 'sub_id',
         'style_id', 'shown_id', 'name', 'subname', 'description', 'flags'])
@@ -665,16 +629,17 @@ def add_mm_save(pif):
     vs['ran_id'] = mm['range_id']
     mm['flags'] = pif.form.get_bits('flags')
 
-    print(mm, pif.dbh.insert_or_update_matrix_model(mm, verbose=True))
+    ostr = f"{mm} {pif.dbh.insert_or_update_matrix_model(mm, verbose=True)}\n"
     if vs['var_id']:
-        print(vs, pif.dbh.update_variation_select(vs))
-    print(pif.ren.format_tail())
+        ostr += f"{vs} {pif.dbh.update_variation_select(vs)}\n"
+    return ostr
 
 
 # ------- add casting ---------------------------------------------
 
 
 def add_casting_main(pif):
+    pif.get_vehicle_types()
     if pif.form.has('save'):
         return add_casting_final(pif)
 
@@ -709,48 +674,48 @@ def add_casting_main(pif):
                                         for x in pif.dbh.fetch_vehicle_makes()], blank='')},
         {'title': 'Section:', 'value': pif.form.put_select(
             'section_id', [(x['id'], x['name'])
-                           for x in pif.dbh.fetch_sections(where="page_id like 'man%'")],
+                           for x in pif.dbh.fetch_sections_for_page_like('man%')],
             selected=pif.form.get_raw('section_id', sec))},
         {'title': 'Attributes:', 'value': pif.form.put_text_input('attributes', 80, 80)},
         {'title': 'Mack:', 'value': pif.form.put_text_input('mack', 8, 8)},
         {'title': 'Related:', 'value': pif.form.put_text_input('related', 80, 80)},
         {'title': 'Vehicle Type:', 'value':
             pif.form.put_checkbox(
-                'vt', [[x, mbdata.vehicle_types[x]] for x in list(mbdata.model_type_chars[:14])], checked=vt) + '<br>' +
+                'vt', [[x, mbdata.VehicleType[x].value] for x in list(mbdata.VehicleType.chars()[:14])], checked=vt) +
+            '<br>' +
             pif.form.put_checkbox(
-                'vt', [[x, mbdata.vehicle_types[x]] for x in list(mbdata.model_type_chars[14:])], checked=vt)},
+                'vt', [[x, mbdata.VehicleType[x].value] for x in list(mbdata.VehicleType.chars()[14:])], checked=vt)},
         {'title': '', 'value': pif.form.put_button_input('save')},
     ]
 
-    header = '<form name="mass" action="mass.cgi">' + pif.create_token()
+    header = f'<form name="mass" action="{make_action(pif)}">{pif.create_token()}'
     if mod_id:
         for ln in pif.dbh.fetch_mbusa_entries(mod_id):
-            header += '<br>' + ln['mbusa.model']
-    footer = mass_type_reinput(pif) + "</form><p>"
+            header += f"<br>{ln['mbusa.model']}"
+    footer = "</form><p>"
 
     lsections = [render.Section(colist=['title', 'value'], range=[render.Range(entry=entries)], noheaders=True,
                                 header=header, footer=footer)]
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=lsections), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=lsections), nofooter=True)
 
 
 def add_casting_final(pif):
     casting_id = pif.form.get_raw('id')
-    ostr = str(pif.form.get_form()) + '<br>\n'
     if pif.duplicate_form:
-        print('duplicate form submission detected')
+        useful.msg.write('duplicate form submission detected')
     else:
         if pif.dbh.fetch_base_id(casting_id):
             raise useful.SimpleError("That ID is already in use.")
         # base_id: id, first_year, model_type, rawname, description, flags
         # casting: id, country, make, section_id
-        ostr += str(pif.dbh.add_new_base_id({
+        ostr = str(pif.dbh.add_new_base_id({
             'id': casting_id,
             'first_year': pif.form.get_raw('year'),
             'model_type': pif.form.get_raw('model_type'),
             'rawname': pif.form.get_raw('rawname'),
             'description': pif.form.get_raw('description'),
-            'flags': ((config.FLAG_MODEL_NOT_MADE if pif.form.get_raw('notmade') == 'not' else 0) |
-                      (config.FLAG_MODEL_CASTING_REVISED if pif.form.get_raw('revised') == 'is' else 0)),
+            'flags': ((config.Flag.MODEL_NOT_MADE if pif.form.get_raw('notmade') == 'not' else 0) |
+                      (config.Flag.MODEL_CASTING_REVISED if pif.form.get_raw('revised') == 'is' else 0)),
         })) + '<br>\n'
         ostr += str(pif.dbh.add_new_casting({
             'id': casting_id,
@@ -760,6 +725,7 @@ def add_casting_final(pif):
             'notes': '',
             'format_text': '&manufacture|&base_name|&base_number|&company_name|&copyright|&tool_id|&production_id|'
                            '&base_scale|&additional_text|=base_reads',
+            'variation_digits': 2,
         })) + '<br>\n'
         mannum.add_attributes(pif, casting_id, *pif.form.get_raw('attributes').split(' '))
         if pif.form.get_raw('make'):
@@ -791,8 +757,7 @@ def add_casting_final(pif):
 
         val = ''.join(pif.form.get_list('vt'))
         pif.dbh.write_casting(values={'vehicle_type': val}, id=casting_id)
-    print(pif.ren.format_template('blank.html', content=ostr))
-    raise useful.Redirect(f'single.cgi?id={casting_id}')
+    raise useful.Redirect(f'/id/{casting_id}')
 
 
 # ------- add pub -------------------------------------------------
@@ -804,7 +769,7 @@ def add_pub_main(pif):
     return build_simple_kv_listix(pif, [
         ("ID:", pif.form.put_text_input("id", 12, 12, value='')),
         ('Year:', pif.form.put_text_input("year", 4, 4, value=pif.form.get_raw('year'))),
-        ('Model Type:', pif.form.put_select('model_type', sorted(mbdata.model_type_names.items()), selected='BK')),
+        ('Model Type:', pif.form.put_select('model_type', sorted(mbdata.ModelType.select()), selected='BK')),
         ('Name:', pif.form.put_text_input("rawname", 80, 80, value='')),
         ('Description:', pif.form.put_text_input("description", 80, 80, value='')),
         ('Made:', pif.form.put_checkbox('notmade', [('not', 'not')])),
@@ -819,9 +784,9 @@ def add_pub_final(pif):
         raise useful.SimpleError("That ID is already in use.")
     # base_id: id, first_year, model_type, rawname, description, flags
     # publication: id, country, section_id
-    ostr = str(pif.form.get_form()) + '<br>\n'
+    ostr = ''
     if pif.duplicate_form:
-        print('duplicate form submission detected')
+        useful.msg.warn('duplicate form submission detected')
     else:
         ostr += str(pif.dbh.add_new_base_id({
             'id': pif.form.get_raw('id'),
@@ -829,7 +794,7 @@ def add_pub_final(pif):
             'model_type': pif.form.get_raw('model_type'),
             'rawname': pif.form.get_raw('rawname'),
             'description': pif.form.get_raw('description'),
-            'flags': config.FLAG_MODEL_NOT_MADE if pif.form.get_raw('notmade') == 'not' else 0,
+            'flags': config.Flag.MODEL_NOT_MADE if pif.form.get_raw('notmade') == 'not' else 0,
         })) + '<br>\n'
         ostr += str(pif.dbh.add_new_publication({
             'id': pif.form.get_raw('id'),
@@ -844,22 +809,17 @@ def add_pub_final(pif):
 
 
 def add_var_main(pif):
-    useful.write_message(pif.form)
     if pif.form.get_raw('mbusa'):
         return add_var_mbusa(pif)
     elif pif.form.get_raw('store'):
-        print(pif.ren.format_head())
-        useful.header_done()
-        add_var_final(pif)
-        print(pif.ren.format_tail())
-        return
+        add_var_final(pif)  # doesn't return
     elif pif.form.get_raw('var'):
         return add_var_info(pif)
     return add_var_ask(pif)
 
 
 def add_var_ask(pif):
-    header = pif.form.put_form_start(token=pif.dbh.create_token())
+    header = pif.form.put_form_start(action=make_action(pif), token=pif.dbh.create_token())
 
     rows = [
         ('Man ID:', "mod_id", pif.form.get_raw('mod_id')),
@@ -871,15 +831,14 @@ def add_var_ask(pif):
     entries = [{'title': x[0], 'value': pif.form.put_text_input(x[1], 10, 8, value=x[2])} for x in rows]
 
     footer = pif.form.put_button_input('submit')
-    footer += mass_type_reinput(pif)
     footer += pif.form.put_button_input('mbusa')
-    footer += pif.ren.format_button_link('catalog', '/lib/docs/mbusa/', lalso={'target': '_blank'})
-    footer += pif.ren.format_button_link('casting', '/cgi-bin/mass.cgi?tymass=casting')
+    footer += useful.fmt.button('catalog', '/lib/docs/mbusa/', lalso={'target': '_blank'})
+    footer += useful.fmt.button('casting', '/mass/casting/')
     footer += "</form>"
 
     lsection = render.Section(colist=['title', 'value'], range=[render.Range(entry=entries)], note='', noheaders=True,
                               header=header, footer=footer)
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=[lsection]), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=[lsection]), nofooter=True)
 
 
 var_id_columns = ['mod_id', 'var']
@@ -897,7 +856,7 @@ def add_var_info(pif):
     if not mod:
         mod = pif.dbh.fetch_casting_by_id_or_alias(mod_id)
         if not mod:
-            raise useful.Redirect(f'/cgi-bin/mass.cgi?tymass=casting&id={mod_id}&year={date[:4]}')
+            raise useful.Redirect(f'/mass/casting?id={mod_id}&year={date[:4]}')
         elif len(mod) > 1:
             raise useful.SimpleError("Multiple models found.", status=406)
         mod = mod[0]
@@ -905,9 +864,9 @@ def add_var_info(pif):
     var_id = pif.form.get_raw('var')
     mod_id = mod.id
     mbusa = pif.dbh.fetch_mbusa_entries(mod_id, var_id)
-    img = pif.ren.format_image_required(mod_id, pdir=config.IMG_DIR_MAN, largest=mbdata.IMG_SIZ_MEDIUM,
-                                        also={'style': 'float: right;'})
-    var_id = mbdata.normalize_manitem_var_id(mod, var_id)
+    img = pif.ren.img.format_required(mod_id, pdir=config.ImgDir.MAN.top, largest=mbdata.ImgSiz.MEDIUM,
+                                      also={'style': 'float: right;'})
+    var_id = mod.normalize_var_id(var_id)
     attrs = pif.dbh.fetch_attributes(mod_id)
     attr_names = [x['attribute.attribute_name'] for x in attrs]
     var = pif.dbh.fetch_variation(mod_id, var_id) or {}
@@ -916,7 +875,7 @@ def add_var_info(pif):
     old_var_id = pif.form.get_raw('copy')
     cats = sorted([(x['id'], x['name']) for x in pif.dbh.fetch_category_counts()],
                   key=lambda x: x[1])
-    plants = sorted([(x[0], x[0]) for x in mbdata.plants])
+    plants = mbdata.Plant.long_select()   # this has changed
 
     if var:
         selects = pif.dbh.fetch_variation_selects(mod_id, var_id, bare=True)
@@ -929,26 +888,27 @@ def add_var_info(pif):
     elif old_var_id and old_var_id != var_id:
         nvar = pif.dbh.fetch_variation(mod_id, old_var_id)
         if nvar:
-            useful.write_message('copy_variation', mod_id, old_var_id, var_id)
+            useful.msg.write('copy_variation', mod_id, old_var_id, var_id)
             nvar = pif.dbh.depref('variation', nvar)
             nvar['var'] = var['imported_var'] = var_id
             nvar['imported_from'] = pif.form.get_raw('imported_from')
             nvar['date'] = pif.form.get_raw('date')
             for k, v in nvar.items():
                 var[k] = var.get(k, '') or v
-    # else populate from mbusa[0]
+    elif mbusa:
+        add_var_import_from_mbusa(mbusa[0]['mbusa.description'], var, attr_names)  # populate from mbusa[0]
 
     header = f"<h3>{mod.name}</h3>{img}"
     header += ' '.join(x['alias.id'] for x in aliases) + '<br>'
-    header += '<form onsubmit="save.disabled=true; return true;">' + pif.create_token()
+    header += '<form action="/mass/var/" onsubmit="save.disabled=true; return true;">' + pif.create_token()
     if var:
         header += 'revising' + pif.form.put_hidden_input(store='update')
     else:
         header += 'creating' + pif.form.put_hidden_input(store='insert')
     is_not_contig = var_id.isdigit() and int(var_id) > 1 and int(var_id) - 1 not in [
         int(x['var']) for x in all_vars if x['var'].isdigit()]
-    header += '\n'.join([f'<br>{x["mbusa.description"]} ({x["mbusa.file"]})' for x in mbusa]) + (
-        f"{' - possibly not contiguous' if is_not_contig else ''}")
+    header += f"{' - possibly not contiguous\n' if is_not_contig else ''}"
+    header += '\n'.join([f'<hr>{x["mbusa.model"]}<br>{x["mbusa.description"]} ({x["mbusa.file"]})\n' for x in mbusa])
 
     entries = []
     defs = {'mod_id': mod_id,
@@ -960,7 +920,7 @@ def add_var_info(pif):
             'date': pif.form.get_raw('date')}
     for col in var_id_columns:
         val = var.get(col) if var and var.get(col) else defs.get(col, '')
-        entries.append({'title': col, 'value': val, 'input': val + pif.form.put_hidden_input(**{col: val})})
+        entries.append({'title': col, 'value': val, 'input': val + pif.form.put_hidden_input({col: val})})
     entries.append({})
     for col in var_attr_columns + attr_names + [None] + var_data_columns:
         if col:
@@ -968,20 +928,20 @@ def add_var_info(pif):
             entries.append(
                 {'title': col, 'value': val, 'input':
                  pif.form.put_text_input(col, 64, 32, value=val) +
-                 pif.form.put_select('deco_type', mbdata.deco_types, var.get('deco_type')) if col == 'deco' else
+                 pif.form.put_select('deco_type', mbdata.DecoType.select(), var.get('deco_type')) if col == 'deco' else
                  pif.form.put_select(col, sorted(cats), val, blank='') if col == 'category' else
-                 pif.form.put_select(col, sorted(plants), val, blank='') if col == 'manufacture' else
+                 pif.form.put_select(col, plants, val, blank='') if col == 'manufacture' else
                  pif.form.put_text_input(col, 64, 32, value=val)})
         else:
             entries.append({})
-    footer = (pif.form.put_button_input('save') + mass_type_reinput(pif) +
-              pif.ren.format_button_link('casting', f'/cgi-bin/single.cgi?id={mod_id}') +
-              pif.ren.format_button_link('vars', f'/cgi-bin/vars.cgi?edt=1&mod={mod_id}') +
-              pif.ren.format_button_link('search', f'/cgi-bin/vsearch.cgi?ask=1&id={mod_id}') + "</form>")
+    footer = (pif.form.put_button_input('save') +
+              useful.fmt.button('casting', f'/id/{mod_id}/') +
+              useful.fmt.button('vars', f'/id/{mod_id}/vars/', args={'edt': 1}) +
+              useful.fmt.button('search', '/search/var/', args={'ask': 1, 'id': mod_id}) + "</form>")
 
     footer += (
-        '\n' + pif.form.put_form_start(action="/cgi-bin/mass.cgi") +
-        pif.form.put_hidden_input(mod_id=mod_id, var=var_id, date=date, imported_from='mbusa', tymass='var') +
+        '\n' + pif.form.put_form_start(action="/mass/var/") +
+        pif.form.put_hidden_input(mod_id=mod_id, var=var_id, date=date, imported_from='mbusa') +
         '<table class="tb">\n<tr class="er ln0">\n  <td class="eb eb_1">Other Var:</td>\n' +
         '  <td class="eb eb_1">' + pif.form.put_text_input('copy', 12, 8) + '</td>\n<td>' +
         pif.form.put_button_input(bname="submit", name='submit',
@@ -989,18 +949,50 @@ def add_var_info(pif):
         'COPY FROM</button>\n</td></tr></table>\n</form>\n')
 
     for var in all_vars:
-        lnk = '/cgi-bin/vars.cgi?edit=1&mod=%(mod_id)s&var=%(var)s' % var
-        footer += var['var'] + ' : ' + pif.ren.format_link(lnk, var['text_description']) + '<br>'
-    footer += pif.ren.format_tail()
+        lnk = f'/id/{var["mod_id"]}/{var["var"]}/?edit=1'
+        footer += f"{var['var']} : {useful.fmt.link(lnk, var['text_description'])}<br>"
 
     lsection = render.Section(colist=['title', 'value', 'input'], range=[render.Range(entry=entries)], noheaders=True,
                               header=header, footer=footer)
     llistix = render.Listix(section=[lsection])
-    return pif.ren.format_template('simplelistix.html', llineup=llistix, nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=llistix, nofooter=True)
+
+
+def add_var_import_from_mbusa(descs, var, attr_names):
+    var['note'] = descs[descs.rfind('(') + 1:-1]
+    descs = descs[:descs.rfind('(')]
+    descs = [x.strip() for x in descs.split(',')]
+    for key in var_attr_columns + attr_names + var_data_columns:
+        if not var.get(key):
+            for desc in descs:
+                if desc.endswith(key):
+                    var[key] = desc[:-len(key)].strip().lower()
+                elif key == 'deco' and desc.endswith('tempa'):
+                    var['deco'] = desc[:-5].lower().strip()
+                    var['deco_type'] = 't'
+                else:
+                    continue
+                descs.remove(desc)
+                match key:
+                    case 'base':
+                        for x in mbdata.Plant.all():
+                            if desc[:-5].lower().endswith(x.lower()):
+                                var['manufacture'] = x
+                                var['base'] = var['base'][:-len(x)].strip()
+                    case 'windows':
+                        if var[key] == 'clear':
+                            var[key] = 'colorless'
+                    case 'deco':
+                        var[key] = var[key].replace('detailed ', 'detail ')
+                        var[key] = var[key].replace(' & ', ' and ')
+                    case 'wheels':
+                        var[key] = var[key].replace('- ', ' ')
+                        var[key] = var[key].replace('hubs', 'hub')
+    for desc in descs:
+        useful.msg.write('UNCONSUMED:', desc)
 
 
 def add_var_mbusa(pif):
-    print("do the mbusa thing")
     tab = pif.dbh.get_table_data('mbusa')
     header = footer = ''
     date = pif.form.get_raw('date')
@@ -1008,78 +1000,71 @@ def add_var_mbusa(pif):
 
     def mk_ent(x):
         x = pif.dbh.depref('mbusa', x)
-        x['id'] = pif.ren.format_link(pif.dbh.get_editor_link('mbusa', id=x['id']), str(x['id']))
+        x['id'] = useful.fmt.link(useful.fmt.editor_link('mbusa', id=x['id']), str(x['id']))
         if x['var_id']:
-            var = pif.dbh.fetch_variation(x['mod_id'], x['var_id'])
             mod = pif.dbh.fetch_casting(x['mod_id'])
+            var = pif.dbh.fetch_variation(x['mod_id'], x['var_id'])
             x['import'] = (
-                pif.ren.format_button_link('import', '/cgi-bin/mass.cgi', args={
-                    'tymass': 'var', 'mod_id': x['mod_id'], 'var': x['var_id'], 'date': date, 'imported_from': x['file']}) +
-                (pif.ren.fmt_check('green') if var else pif.ren.fmt_x('red')) +
-                (pif.ren.fmt_check('green') if mod else pif.ren.fmt_x('red')))
-            x['var_id'] = pif.ren.format_link(f'/cgi-bin/vars.cgi?edt=1&mod={x["mod_id"]}&var={x["var_id"]}', x["var_id"])
-        x['mod_id'] = pif.ren.format_link(f'/cgi-bin/single.cgi?id={x["mod_id"]}', x["mod_id"])
+                useful.fmt.button('import', '/mass/var/', args={
+                    'mod_id': x['mod_id'], 'var': x['var_id'], 'date': date, 'imported_from': x['file']}) +
+                useful.sym.yesno(mod) + (useful.sym.yesno(var)))
+            x['var_id'] = useful.fmt.link(f'/id/{x["mod_id"]}/{x["var_id"]}/?edt=1', x["var_id"])
+        x['mod_id'] = useful.fmt.link(f'/id/{x["mod_id"]}/', x["mod_id"])
         return x
 
     entries = [mk_ent(x) for x in pif.dbh.depref('mbusa', pif.dbh.fetch_mbusa_entries(date=date, mod_id=mod_id))]
     lsection = render.Section(colist=tab.columns + ['import'], range=[render.Range(entry=entries)], noheaders=True,
                               header=header, footer=footer)
     llistix = render.Listix(section=[lsection])
-    return pif.ren.format_template('simplelistix.html', llineup=llistix, nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=llistix, nofooter=True)
 
 
 def add_var_final(pif):
     mod_id = pif.form.get_raw('mod_id')
     var_id = pif.form.get_raw('var')
+    mod = pif.dbh.make_man_item(pif.dbh.fetch_casting(mod_id, extras=True))
     attrs = pif.dbh.fetch_attributes(mod_id)
     attr_names = [x['attribute.attribute_name'] for x in attrs]
-    upd = False
-    if pif.form.get_raw('store') == 'update':
-        var = pif.dbh.depref('variation', pif.dbh.fetch_variation(mod_id, var_id))
-        if var:
-            upd = True
-        else:
-            var = {}
-    else:
-        var = {}
+    var = (pif.dbh.depref('variation', pif.dbh.fetch_variation(mod_id, var_id))
+           if pif.form.get_raw('store') == 'update' else None) or {}
+    upd = bool(var)
     for col in var_record_columns + attr_names:
         if col == 'references':
             var_sel = pif.form.get_raw(col)
         elif pif.form.get_raw(col):
             var[col] = pif.form.get_raw(col)
-    print(var, '<br>')
+    useful.msg.write(var)
     if pif.duplicate_form:
-        print('duplicate form submission detected')
+        useful.msg.warn('duplicate form submission detected')
     elif upd:
         pif.dbh.update_variation(var, {'mod_id': mod_id, 'var': var_id}, verbose=True)
     else:
         pif.dbh.insert_variation(mod_id, var_id, var, verbose=True)
     if var_sel:
-        useful.write_message('varsel', var_sel, '<br>')
+        useful.msg.write('varsel', var_sel, '<br>')
         pif.dbh.update_variation_selects_for_variation(mod_id, var_id, var_sel.split())
-    pif.dbh.recalc_description(mod_id, showtexts=False, verbose=False)
-    raise useful.Redirect(f'/cgi-bin/vars.cgi?edt=1&mod={mod_id}&var={var_id}')
+    mod.recalc_description(pif)
+    raise useful.Redirect(f'/id/{mod_id}/{var_id}/?edt=1')
 
 
 # ------- casting_related ------------------------------------------
 
 
 def show_all_casting_related(pif):
-    useful.write_message('show_all_casting_related')
-    print(pif.ren.format_head())
+    # FIX THIS dangit
     # 'columns': ['id', 'model_id', 'related_id', 'section_id', 'picture_id', 'description'],
-    print('show_all_casting_related', pif.form, '<br>')
+    ostr = f'show_all_casting_related {pif.form}<br>\n'
 
     mod_id = ''
     section_id = pif.form.get_raw('section_id', 'single')
-    crl = pif.dbh.fetch_casting_related_models()
+    crl = pif.dbh.depref('casting_related', pif.dbh.fetch_casting_related_models())
     crd_m = {}
     crd_r = {}
     for cr in crl:
-        if mod_id in (None, cr['casting_related.model_id'], cr['casting_related.related_id']):
+        if mod_id in (None, cr['model_id'], cr['related_id']):
             if mod_id or cr['m.model_type'] in ('SF', 'RW') or cr['r.model_type'] in ('SF', 'RW'):
-                m_id = cr['casting_related.model_id']
-                r_id = cr['casting_related.related_id']
+                m_id = cr['model_id']
+                r_id = cr['related_id']
                 if m_id < r_id:
                     crd_m[(m_id, r_id)] = cr
                     crd_r.setdefault((m_id, r_id), {})
@@ -1087,81 +1072,70 @@ def show_all_casting_related(pif):
                     crd_m.setdefault((r_id, m_id), {})
                     crd_r[(r_id, m_id)] = cr
 
-    print('<form action="mass.cgi" onsubmit="save.disabled=true; return true;">' + pif.create_token())
-    print('<table border=1>')
-    print(mass_type_reinput(pif))
-    print(pif.form.put_hidden_input(section_id=section_id))
+    ostr += f'<form action="{make_action(pif)}" onsubmit="save.disabled=true; return true;">{pif.create_token()}\n'
+    ostr += f'{pif.form.put_hidden_input(section_id=section_id)}\n'
+    ostr += '<table border=1>\n'
     cnt = 0
     for cr in crd_m:
+        rdd = crd_r.get(cr, {}).get('description', '')
+        rds = crd_r.get(cr, {}).get('section_id', '')
+        mdd = crd_m[cr].get('description', '')
+        mds = crd_m[cr].get('section_id', '')
+        crel = (
+            f'<a href="{useful.fmt.editor_link("casting_related", id=crd_r[cr].get("id", ""))}>'
+            f'{crd_r[cr].get("id", "")}</a>') if cr in crd_r else ''
         cnt += 1
-        print('<tr>')
-        print('<td><a href="%s">%s</a></td>' % (
-            pif.dbh.get_editor_link('casting_related', id=crd_m[cr].get('casting_related.id', '')),
-            crd_m[cr].get('casting_related.id', '')))
-        print('<td><a href="single.cgi?id=%s">%s</a><input type="hidden" name="m.%s" value="%s"></td>' % (
-            cr[0], cr[0], cnt, cr[0]))
-        print('<td>', crd_m[cr].get('m.rawname', ''), '</td>')
-        print('<input type="hidden" name="im.%s" value="%s">' % (cnt, crd_m[cr].get('casting_related.id', '')))
-        # print('<td>', crd_r[cr].get('casting_related.id', '') if cr in crd_r else '', '</td>')
-        if cr in crd_r:
-            print('<td><a href="%s">%s</a></td>' % (
-                pif.dbh.get_editor_link('casting_related', id=crd_r[cr].get('casting_related.id', '')),
-                crd_r[cr].get('casting_related.id', '')))
-        else:
-            print('<td></td>')
-        print('<td><a href="single.cgi?id=%s">%s</a><input type="hidden" name="r.%s" value="%s"></td>' % (
-            cr[1], cr[1], cnt, cr[1]))
-        print('<td>', crd_m[cr].get('r.rawname', ''), '' if cr in crd_r else '(missing)', '</td>')
-        if cr in crd_r:
-            print('<input type="hidden" name="ir.%s" value="%s">' % (cnt, crd_r[cr].get('casting_related.id', '')))
-        print('</tr><tr>')
-        print('<td colspan=3>%s</td>' % crd_m[cr].get('m.description', ''))
-        print('<td colspan=3>%s</td>' % crd_m[cr].get('r.description', ''))
-        print('</tr><tr>')
-        rd = crd_r[cr].get('casting_related.description', '') if cr in crd_r else ''
-        print('<td colspan=3><input type="text" name="dr.%s" value="%s"></td>' % (cnt, rd))
-        print('<td colspan=3><input type="text" name="dm.%s" value="%s"></td>' % (
-            cnt, crd_m[cr].get('casting_related.description', '')))
-        print('</tr><tr>')
-        rd = crd_r[cr].get('casting_related.section_id', '') if cr in crd_r else ''
-        print('<td colspan=3><input type="text" name="sr.%s" value="%s"></td>' % (cnt, rd))
-        print('<td colspan=3><input type="text" name="sm.%s" value="%s"></td>' % (
-            cnt, crd_m[cr].get('casting_related.section_id', '')))
-        print('</tr>')
-    print('</table>')
-    print(pif.form.put_button_input('save'))
-    print('</form><hr>')
-    print(pif.ren.format_tail())
+
+        ostr += (
+            '<tr>\n'
+            f'<td><a href="{useful.fmt.editor_link("casting_related", id=crd_m[cr].get("id", ''))}">'
+            f"{crd_m[cr].get('id', '')}</a></td>\n"
+            f'<td><a href="/id/{cr[0]}">{cr[0]}</a>{pif.form.put_hidden_input({f"m.{cnt}": cr[0]})}</td>\n'
+            f"<td>{crd_m[cr].get('m.rawname', '')}</td>\n"
+            f'{pif.form.put_hidden_input({"im.{cnt}": crd_m[cr].get("id", "")})}'
+            f'<td>{crel}</td>\n'
+            f'<td><a href="/id/{cr[1]}">{cr[1]}</a>{pif.form.put_hidden_input({f"r.{cnt}": cr[1]})}</td>\n'
+            f'<td>{crd_m.get(cr, {}).get("r.rawname", "(missing)")}</td>\n'
+            f'{pif.form.put_hidden_input({"ir.{cnt}": crd_r[cr].get("id", "")}) if cr in crd_r else ""}\n'
+            '</tr><tr>\n'
+            f'<td colspan=3>{crd_m[cr].get("m.description", '')}</td>\n'
+            f'<td colspan=3>{crd_m[cr].get("r.description", '')}</td>\n'
+            '</tr><tr>\n'
+            f'<td colspan=3>{pif.form.put_text_input(f"dr.{cnt}", 20, value=rdd)}</td>\n'
+            f'<td colspan=3>{pif.form.put_text_input(f"dm.{cnt}", 20, value=mdd)}</td>\n'
+            '</tr><tr>\n'
+            f'<td colspan=3>{pif.form.put_text_input(f"sr.{cnt}", 20, value=rds)}</td>\n'
+            f'<td colspan=3>{pif.form.put_text_input(f"sm.{cnt}", 20, value=mds)}</td>\n'
+            '</tr>\n')
+    ostr += f"</table>\n{pif.form.put_button_input('save')}</form><hr>"
+    return ostr
 
 
 def edit_casting_related_ask(pif):
-    useful.write_message('edit_casting_related_ask')
-    header = '<form action="mass.cgi">' + pif.create_token()
+    useful.msg.write('edit_casting_related_ask')
+    header = f'<form action="{make_action(pif)}">{pif.create_token()}'
     entries = [
         {'title': 'Model:', 'value': pif.form.put_text_input("mod_id", 16, 16)},
         {'title': '', 'value': pif.form.put_button_input()},
-        {'title': '', 'value': pif.ren.format_button_link("show all", "mass.cgi?tymass=related&show_all=1")},
+        {'title': '', 'value': useful.fmt.button("show all", "/mass/related/", args={"show_all": 1})},
     ]
-    footer = mass_type_reinput(pif)
-    footer += "</form>"
+    footer = "</form>"
     lsection = render.Section(colist=['title', 'value'], range=[render.Range(entry=entries)], note='', noheaders=True,
                               header=header, footer=footer)
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=[lsection]), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=[lsection]), nofooter=True)
 
 
 def edit_casting_related(pif):
-    useful.write_message('edit_casting_related')
     if pif.form.has('show_all'):
-        return show_all_casting_related(pif)
+        pif.ren.format_template("blank.html", content=show_all_casting_related(pif))
     if not pif.form.has('mod_id'):
         return edit_casting_related_ask(pif)
 
-    print(pif.ren.format_head())
     mod_id = pif.form.get_raw('mod_id')
     section_id = pif.form.get_raw('section_id', 'single')
     # 'columns': ['id', 'model_id', 'related_id', 'section_id', 'picture_id', 'description'],
-    print('edit_casting_related', pif.form, '<br>')
-    print('This currently only handles single.<br>')
+    ostr = f'edit_casting_related {pif.form}<br>\n'
+    ostr += 'This currently only handles single.<br>\n'
 
     revlist = pif.form.get_list('rev')
     revdict = {}
@@ -1176,12 +1150,12 @@ def edit_casting_related(pif):
                    'picture_id': ''}
             revdict[pif.form.get_raw('m' + root)] = root[1:] in revlist
             pif.dbh.update_casting_related(rec)
-        print(revdict)
+        ostr += f"{revdict}<br>\n"
         for upd_id in revdict:
             pif.dbh.update_flag_sets(
-                'base_id', mask=config.FLAG_MODEL_CASTING_REVISED, enable=revdict[upd_id],
+                'base_id', mask=config.Flag.MODEL_CASTING_REVISED, enable=revdict[upd_id],
                 where=f'id="{upd_id}"')
-            print(f'{upd_id} {"on" if revdict[upd_id] else "off"}<br>')
+            ostr += f'{upd_id} {"on" if revdict[upd_id] else "off"}<br>\n'
 
     # id          | int(11)
     # model_id    | varchar(12)
@@ -1198,85 +1172,74 @@ def edit_casting_related(pif):
     keys = set(list(crd_m.keys()) + list(crd_r.keys()))
     if pif.form.has('r'):
         keys.add(pif.form.get_raw('r'))
-    print('<hr>')
+    ostr += '<hr>\n'
 
     def show_rel(num, cr):
-        print('<td>', cr.get('casting_related.id', ''))
-        print(pif.form.put_hidden_input(**{f'i.{num}': cr.get('casting_related.id', 0)}), '</td>')
+        ostr = f'<td>{cr.get('casting_related.id', '')}\n'
+        ostr += pif.form.put_hidden_input({f'i.{num}': cr.get('casting_related.id', 0)}) + '</td>\n'
         for tag, key, wid in [
                 ('m', 'casting_related.model_id', 12),
                 ('r', 'casting_related.related_id', 12),
                 ('d', 'casting_related.description', 256),
                 ('f', 'casting_related.flags', 4)]:
-            print('<td>', pif.form.put_text_input(
-                f'{tag}.{num}', wid, min(wid, 48), value=str(cr.get(key, '0' if tag == 'f' else ''))), '</td>')
+            ostr += '<td>' + pif.form.put_text_input(
+                f'{tag}.{num}', wid, min(wid, 48), value=str(cr.get(key, '0' if tag == 'f' else ''))) + '</td>\n'
+        return ostr
 
-    print('<form name="edit" method="post" action="mass.cgi">' + pif.create_token())
-    print('<table border=1>')
+    ostr += f'<form name="edit" method="post" action="{make_action(pif)}">{pif.create_token()}\n'
+    ostr += '<table border=1>\n'
 
-    print('<table border=1>')
+    ostr += '<table border=1>\n'
     num = 1
     revised = []
     for rel_id in keys:
-        print('<tr>')
-        print(f'<td>{num} {section_id}</td>')
-        if rel_id in crd_r:
-            print('<td colspan=4>%s</td>' % pif.ren.format_link(
-                '/cgi-bin/single.cgi?id=' + crd_r[rel_id]['base_id.id'], crd_r[rel_id]['base_id.rawname']))
-            if crd_r[rel_id]['base_id.flags'] & config.FLAG_MODEL_CASTING_REVISED:
-                revised.append(str(num))
-        else:
-            print('<td colspan=4></td>')
-        print(f'<td>{num + 1}</td>')
+        ostr += '<tr>\n'
+        ostr += f'<td>{num} {section_id}</td>\n'
+        lnk = (useful.fmt.link(f"/id/{crd_r[rel_id]['base_id.id']}/", crd_r[rel_id]['base_id.rawname']) if rel_id in crd_r
+               else '')
+        if lnk and crd_r[rel_id]['base_id.flags'] & config.Flag.MODEL_CASTING_REVISED:
+            revised.append(str(num))
+        ostr += f'<td colspan=4>{lnk}</td><td>{num + 1}</td>'
+        lnk = (useful.fmt.link(f"/id/{crd_m[rel_id]['base_id.id']}/", crd_m[rel_id]['base_id.rawname']) if rel_id in crd_m
+               else '')
+        if lnk and crd_m[rel_id]['base_id.flags'] & config.Flag.MODEL_CASTING_REVISED:
+            revised.append(str(num + 1))
+        ostr += f'<td colspan=4>{lnk}</td>'
+        ostr += f"</tr>\n<tr><td>{pif.form.put_checkbox('rev', [(str(num), 'R')], checked=revised)}</td>"
+        img = pif.ren.img.format_required(
+            mod_id, pdir=config.ImgDir.MAN.top, largest=mbdata.ImgSiz.SMALL) if rel_id in crd_r else ''
+        ostr += f'<td colspan=4>{img}</td>'
+        ostr += f"<td>{pif.form.put_checkbox('rev', [(str(num + 1), 'R')], checked=revised)}</td>"
+        img = pif.ren.img.format_required(
+            rel_id, pdir=config.ImgDir.MAN.top, largest=mbdata.ImgSiz.SMALL) if rel_id in crd_m else ''
+        ostr += f'<td colspan=4>{img}</td>'
+        ostr += '</tr>'
+        ostr += '<tr>'
         if rel_id in crd_m:
-            print('<td colspan=4>%s</td>' % pif.ren.format_link(
-                '/cgi-bin/single.cgi?id=' + crd_m[rel_id]['base_id.id'], crd_m[rel_id]['base_id.rawname']))
-            if crd_m[rel_id]['base_id.flags'] & config.FLAG_MODEL_CASTING_REVISED:
-                revised.append(str(num + 1))
+            ostr += show_rel(num, crd_m[rel_id])
         else:
-            print('<td colspan=4></td>')
-        print('</tr>')
-        print('<tr>')
-        print('<td>%s</td>' % pif.form.put_checkbox('rev', [(str(num), 'R')], checked=revised))
-        if rel_id in crd_r:
-            print('<td colspan=4>%s</td>' % pif.ren.format_image_required(
-                mod_id, pdir=config.IMG_DIR_MAN, largest=mbdata.IMG_SIZ_SMALL))
-        else:
-            print('<td colspan=4></td>')
-        print('<td>%s</td>' % pif.form.put_checkbox('rev', [(str(num + 1), 'R')], checked=revised))
-        if rel_id in crd_m:
-            print('<td colspan=4>%s</td>' % pif.ren.format_image_required(
-                rel_id, pdir=config.IMG_DIR_MAN, largest=mbdata.IMG_SIZ_SMALL))
-        else:
-            print('<td colspan=4></td>')
-        print('</tr>')
-        print('<tr>')
-        if rel_id in crd_m:
-            show_rel(num, crd_m[rel_id])
-        else:
-            show_rel(num, {'casting_related.model_id': mod_id, 'casting_related.related_id': rel_id})
+            ostr += show_rel(num, {'casting_related.model_id': mod_id, 'casting_related.related_id': rel_id})
         num += 1
         if rel_id in crd_r:
-            show_rel(num, crd_r[rel_id])
+            ostr += show_rel(num, crd_r[rel_id])
         else:
-            show_rel(num, {'casting_related.model_id': rel_id, 'casting_related.related_id': mod_id})
-        print('</tr>')
+            ostr += show_rel(num, {'casting_related.model_id': rel_id, 'casting_related.related_id': mod_id})
+        ostr += '</tr>'
         num += 1
-    print('</table>')
+    ostr += '</table>'
 
-    print(pif.form.put_button_input('save'))
-    print(pif.form.put_hidden_input(mod_id=pif.form.get_raw('mod_id')))
-    print(mass_type_reinput(pif))
-    print(pif.form.put_hidden_input(section_id=section_id))
-    print('</form><hr>')
+    ostr += pif.form.put_button_input('save')
+    ostr += pif.form.put_hidden_input(mod_id=pif.form.get_raw('mod_id'))
+    ostr += pif.form.put_hidden_input(section_id=section_id)
+    ostr += '</form><hr>'
     if pif.form.has('mod_id'):
-        print('<form name="add" action="mass.cgi" onsubmit="add.disabled=true; return true;">' + pif.create_token())
-        print(pif.form.put_hidden_input(mod_id=pif.form.get_raw('mod_id'), tymass='related'))
-        print(pif.form.put_text_input('r', 12))
-        print(pif.form.put_button_input('add'))
-        print(pif.form.put_hidden_input(section_id=section_id))
-        print('</form>')
-    print(pif.ren.format_tail())
+        ostr += '<form name="add" action="/mass/related" onsubmit="add.disabled=true; return true;">' + pif.create_token()
+        ostr += pif.form.put_hidden_input(mod_id=pif.form.get_raw('mod_id'))
+        ostr += pif.form.put_text_input('r', 12)
+        ostr += pif.form.put_button_input('add')
+        ostr += pif.form.put_hidden_input(section_id=section_id)
+        ostr += '</form>'
+    return pif.ren.format_template("blank.html", content=ostr)
 
 
 # ------- packs ----------------------------------------------------
@@ -1299,7 +1262,7 @@ def add_pack_ask(pif):
         pid = pif.form.get_raw('section_id')
     if '.' in pid:
         pid = pid[pid.find('.') + 1:]
-    header = '<form action="mass.cgi">' + pif.create_token()
+    header = f'<form action="{make_action(pif)}">{pif.create_token()}'
     entries = [
         {'title': 'Section ID:', 'value': pif.form.put_text_input("section_id", 12, 12, value=pid)},
         {'title': 'Pack ID:', 'value': pif.form.put_text_input("pack", 12, 12)},
@@ -1308,12 +1271,11 @@ def add_pack_ask(pif):
          'value': pif.form.put_text_input("num", 4, 4, value=pif.form.get_raw('num'))},
         {'title': '', 'value': pif.form.put_button_input()},
     ]
-    footer = mass_type_reinput(pif)
-    footer += pif.form.put_hidden_input(verbose='1')
+    footer = pif.form.put_hidden_input(verbose='1')
     footer += "</form>"
     lsection = render.Section(colist=['title', 'value'], range=[render.Range(entry=entries)], noheaders=True,
                               header=header, footer=footer)
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=[lsection]), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=[lsection]), nofooter=True)
 
 
 pack_sec = {
@@ -1357,16 +1319,15 @@ def add_pack_form(pif):
     if not year.isdigit():
         year = '0000'
     base_id = pif.dbh.fetch_base_id(id=pack_id)
-    useful.write_message('base_id', pack_id, base_id)
+    useful.msg.write('base_id', pack_id, base_id)
     pack = pif.dbh.depref('pack', pif.dbh.fetch_pack(id=pack_id, var=pif.form.get_raw('var')))
-    useful.write_message('pack', pack_id, pif.form.get_raw('var'), pack)
-    pack_img = pif.ren.find_image_file(long_pack_id, pdir=config.IMG_DIR_PROD_PACK, largest='g')
+    useful.msg.write('pack', pack_id, pif.form.get_raw('var'), pack)
+    pack_img = pif.ren.img.find_file(long_pack_id, pdir=config.ImgDir.PROD_PACK.top, largest='g')
 
     header = '<hr>\n'
     header += str(pif.form) + '<hr>\n'
-    header += '<form action="mass.cgi">\n' + pif.create_token()
-    header += '<input type="hidden" name="verbose" value="1">\n'
-    header += '<input type="hidden" name="tymass" value="pack">\n'
+    header += '<form action="/mass/pack/">\n' + pif.create_token()
+    header += pif.form.put_hidden_input(verbose=1)
 
     if base_id:
         header += id_attributes(pif, 'base_id', base_id)
@@ -1397,22 +1358,23 @@ def add_pack_form(pif):
             'note': '',
         }
 
-    header += pif.ren.format_button_link("edit", f"imawidget.cgi?d=.{config.IMG_DIR_PROD_PACK}&f={pack_id}.jpg")
-    header += pif.ren.format_button_link("upload", "upload.cgi?d=.%s&n=%s" % (
-        config.IMG_DIR_PROD_PACK.replace('pic', 'lib'), pack_id))
-    header += '%(page_id)s/%(id)s<br>' % pack
-    header += '/'.join(pack_img) + ' ' + '<br>'
-    header += '<a href="imawidget.cgi?d=./%s&f=%s">%s</a>' % (
-        pack_img + (pif.ren.format_image_required(long_pack_id, pdir=config.IMG_DIR_PROD_PACK, largest='g'),))
-    header += '<a href="imawidget.cgi?d=.%s&f=%s.jpg">%s</a><br>' % (
-        config.IMG_DIR_MAN, 's_' + pack_id, pif.ren.format_image_required('s_' + pack_id, pdir=config.IMG_DIR_MAN))
-    header += pif.ren.format_image_required(long_pack_id, pdir=config.IMG_DIR_PROD_PACK) + '<br>'
+    header += useful.fmt.button("edit", f"/imawidget/?d={config.ImgDir.PROD_PACK.rel}&f={pack_id}.jpg")
+    header += useful.fmt.button("upload", "/upload/", args={'d': config.LibDir.PROD_PACK.rel, 'n': pack_id})
+    header += f"{pack['page_id']}/{pack['id']}<br>"
+    header += f"{'/'.join(pack_img)} <br>"
+    header += useful.fmt.link(
+        '/imawidget/', pif.ren.img.format_required(long_pack_id, pdir=config.ImgDir.PROD_PACK.top, largest='g'),
+        args={'d': pack_img[0], 'f': pack_img[1]})
+    header += useful.fmt.link(
+        '/imawidget/', pif.ren.img.format_required('s_' + pack_id, pdir=config.ImgDir.MAN.top),
+        args={'d': config.ImgDir.MAN.top, 'f': f's_{pack_id}'})
+    header += f'{pif.ren.img.format_required(long_pack_id, pdir=config.ImgDir.PROD_PACK.top)}<br>'
 
     pack_num = int(pack['note'][2:-1]) if pack['note'].startswith('(#') else 0
-    linmod = pif.dbh.depref('lineup_model', pif.dbh.fetch_lineup_model(where=f"mod_id='{pack_id}'"))
+    linmod = pif.dbh.depref('lineup_model', pif.dbh.fetch_lineup_model(where={"mod_id": f"'{pack_id}'"}))
     linmod = linmod[0] if linmod else {
         'id': 0,  # delete later
-        'base_id': '%s%s%02d' % (year, lineup_sec.replace('.', ''), pack_num),
+        'base_id': f'{year}{lineup_sec.replace('.', '')}{pack_num:02}',
         'mod_id': pack_id,
         'sub_id': '',
         'number': pack_num,
@@ -1425,8 +1387,8 @@ def add_pack_form(pif):
         'page_id': 'year.' + year,
     }
     linmod['flags'] = linmod['flags'] or 0
-    x_linmods = [x['base_id'][7:] for x in pif.dbh.fetch_lineup_models(year, lineup_sec)
-                 if x.get('region') == lineup_sec]
+    x_linmods = [x.base_id[7:] for x in pif.dbh.fetch_lineup_models(year, lineup_sec)
+                 if x.region == lineup_sec]
     x_linmods.sort()
     llistix = render.Listix(note=header)
     llistix.section.append(entry_form(pif, 'base_id', base_id))
@@ -1434,10 +1396,10 @@ def add_pack_form(pif):
     llistix.section.append(entry_form(
         pif, 'lineup_model', linmod,
         note=pif.form.put_checkbox('nope', [('1', 'nope')], ['1'] if not linmod.get('id') else [])))
-    llistix.section[-1].header = 'in use: %s<br>\n' % ', '.join(x_linmods) + llistix.section[-1].header
+    llistix.section[-1].header = f'in use: {', '.join(x_linmods)}<br>\n' + llistix.section[-1].header
 
     # editor
-    # useful.write_message('add_pack_model', pack, long_pack_id)
+    # useful.msg.write('add_pack_model', pack, long_pack_id)
     llistix.section.append(add_pack_model(pif, pack, long_pack_id))
 
     footer = pif.form.put_button_input("save") + pif.form.put_button_input("delete") + '</form>'
@@ -1445,14 +1407,14 @@ def add_pack_form(pif):
     # related
     relateds = pif.dbh.fetch_packs_related(pack_id)
     footer += 'related '
-    footer += pif.ren.format_button_link('edit', '?tymass=related&section_id=packs&mod_id=%s' % pack_id)
+    footer += useful.fmt.button('edit', '/mass/related/', args={'section_id': 'packs', 'mod_id': pack_id})
     footer += '<br>\n'
     for rel in relateds:
         footer += rel['pack.id'] + '<br>\n'
 
     llistix.section[-1].footer = footer
 
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 def add_pack_model(pif, pack, long_pack_id):
@@ -1472,18 +1434,13 @@ def add_pack_model(pif, pack, long_pack_id):
     entries = [
         {
             'mod':
-                pif.form.put_hidden_input(**{'pm.id.%s' % key: mod.id,
-                                             'pm.pack_id.%s' % key: long_pack_id}) +
-                # pif.ren.format_link("single.cgi?id=%s" % mod.get('pack_model.mod_id', ''),
-                #                        mod.get('pack_model.mod_id', '')) + ' ' +
-                pif.form.put_text_input("pm.mod_id.%s" % key, 8, 8, value=mod.mod_id),
-            'disp': pif.form.put_text_input(
-                "pm.display_order.%s" % key, 2, 2, value=mod.display_order),
-            'style_id': pif.form.put_text_input(
-                "pm.style_id.%s" % key, 3, 3, value=mod.style_id),
-            # 'edit': pif.ren.format_button_link(
-            #     'edit', pif.dbh.get_editor_link('pack_model',
-            #                                     **pif.dbh.make_id('pack_model', mod, 'pack_model.'))),
+                pif.form.put_hidden_input({f'pm.id.{key}': mod.id, f'pm.pack_id.{key}': long_pack_id}) +
+                pif.form.put_text_input(f"pm.mod_id.{key}", 8, 8, value=mod.mod_id),
+            'disp': pif.form.put_text_input(f"pm.display_order.{key}", 2, 2, value=mod.display_order),
+            'style_id': pif.form.put_text_input(f"pm.style_id.{key}", 3, 3, value=mod.style_id),
+            # 'edit': useful.fmt.button(
+            #     'edit', useful.fmt.editor_link('pack_model',
+            #                                     **pif.dbh.make_row_id('pack_model', mod, 'pack_model.'))),
         } for key, mod in sorted(pmodels.items())]
     return render.Section(colist=cols, range=[render.Range(entry=entries)], noheaders=False, header='pack_model<br>')
 
@@ -1511,7 +1468,7 @@ def get_correct_model_id(pif, mod_id):
 
 def add_pack_save(pif):
     pack_id = pif.form.get_raw('pack.id') + ('-' + pif.form.get_raw('pack.var') if pif.form.get_raw('pack.var') else '')
-    useful.write_message(pack_id)
+    useful.msg.write(pack_id)
 
     mods = [x[6:] for x in pif.form.keys(start='pm.id.')]
     pms = [
@@ -1529,11 +1486,11 @@ def add_pack_save(pif):
     base_id['flags'] = base_id['flags'] or 0
     o_pack_id = pif.form.get_raw('o_pack_id')
     o_base_id_id = pif.form.get_raw('o_base_id_id')
-    useful.write_message('pms', pms)
-    useful.write_message('pack', pack)
-    useful.write_message('base_id', base_id)
-    useful.write_message('o_pack_id', pif.form.has('o_pack_id'), o_pack_id)
-    useful.write_message('o_base_id_id', pif.form.has('o_base_id_id'), o_base_id_id)
+    useful.msg.write('pms', pms)
+    useful.msg.write('pack', pack)
+    useful.msg.write('base_id', base_id)
+    useful.msg.write('o_pack_id', pif.form.has('o_pack_id'), o_pack_id)
+    useful.msg.write('o_base_id_id', pif.form.has('o_base_id_id'), o_base_id_id)
 
     if pif.duplicate_form:
         return
@@ -1550,18 +1507,17 @@ def add_pack_save(pif):
         p_table_data = pif.dbh.get_table_data('pack')
         if o_pack_id != pack['id']:  # change id of pack
             # pif.dbh.update_variation_select_subid(pack['id'], pack['page_id'], o_pack_id)
-            if os.path.exists(pif.ren.pic_dir + '/' + o_pack_id + '.jpg'):
-                os.rename(pif.ren.pic_dir + '/' + o_pack_id + '.jpg',
-                          pif.ren.pic_dir + '/' + pack['id'] + '.jpg')
-        pif.dbh.update_pack(o_pack_id, {x: pif.form.get_raw('pack.' + x) for x in p_table_data.columns})
+            if os.path.exists(f"{pif.ren.img.pic_dir}/{o_pack_id}.jpg"):
+                os.rename(f"{pif.ren.img.pic_dir}/{o_pack_id}.jpg", f"{pif.ren.img.pic_dir}/{pack['id']}.jpg")
+        pif.dbh.update_pack(o_pack_id, {x: pif.form.get_raw(f'pack.{x}') for x in p_table_data.columns})
 
         p_table_data = pif.dbh.get_table_data('base_id')
 
     else:  # add new records
-        useful.write_message('add pm', pif.dbh.add_new_pack_models(pms, verbose=True))
-        # useful.write_message('add vs', pif.dbh.update_variation_select_pack(
+        useful.msg.write('add pm', pif.dbh.add_new_pack_models(pms, verbose=True))
+        # useful.msg.write('add vs', pif.dbh.update_variation_select_pack(
         #     pms, pack['page_id'], pack['id'], verbose=True))
-        useful.write_message('add pack', pif.dbh.add_new_pack(pack, verbose=True))
+        useful.msg.write('add pack', pif.dbh.add_new_pack(pack, verbose=True))
 
     # now do lineup_model separately
     if not pif.form.get_int('nope'):
@@ -1572,41 +1528,38 @@ def add_pack_save(pif):
             pif.dbh.update_lineup_model({'id': pif.form.get_int('lineup_model.id')}, values)
         else:
             # print('new line_model', values, '<br>')
-            linmod = pif.dbh.fetch_lineup_model(where="mod_id='%s'" % values['mod_id'])
+            linmod = pif.dbh.fetch_lineup_model(where={"mod_id": f"'{values['mod_id']}'"})
             if not linmod:  # goddamn bounciness
                 # print('already<br>')
                 del values['id']
                 pif.dbh.insert_lineup_model(values)
 
-    # print(pif.ren.format_link("packs.cgi?page=%s&id=%s" %
+    # print(useful.fmt.link("/packs/?page=%s&id=%s" %
     # (pif.form.get_raw('pack.section_id'), pif.form.get_raw('pack.id')), "pack"))
 
 
 def id_attributes(pif, tab, dat):
     table_data = pif.dbh.get_table_data(tab)
-    useful.write_message(dat)
+    useful.msg.write(dat)
     ids = []
     for x in table_data.ids:
         long_x = f"{tab}.{x}"
         old_id = dat['id'] or ''
         old_id = old_id or (dat[long_x] if long_x in dat else '')
-        ids.append(f'<input type="hidden" name="o_{tab}_{x}" value="{old_id}">\n')
+        ids.append(f'{pif.form.put_hidden_input({f"o_{tab}_{x}": old_id})}\n')
     return '\n'.join(ids) + '\n'
-    return '\n'.join(
-        ['<input type="hidden" name="o_%s_%s" value="%s">\n' % (tab, f, dat.get(f, dat.get(tab + '.' + f, '')))
-         for f in table_data.ids]) + '\n'
 
 
 def entry_form(pif, tab, dat, div_id=None, note=''):
     if not div_id:
         div_id = tab
-    header = tab + ' ' + pif.ren.format_button_link('edit', pif.dbh.get_editor_link(
-        tab, **pif.dbh.make_id(tab, dat, tab + '.')))
+    header = tab + ' ' + useful.fmt.button('edit', useful.fmt.editor_link(
+        tab, **pif.dbh.make_row_id(tab, dat, tab + '.')))
     header += pif.form.put_button_input_visibility(div_id) + ' ' + note + '<br>'
-    descs = pif.dbh.describe_dict(tab)
+    table_data = pif.dbh.get_table_data(tab)
     entries = []
-    for col in pif.dbh.get_table_data(tab).columns:
-        coltype = descs.get(col).get('type')
+    for col in table_data.columns:
+        coltype = table_data.fields.get(col).get('type')
         colwidth = int(mbdata.num_paren_re.search(coltype).group('n'))
         entries.append({'title': col, 'type': coltype, 'value': str(dat.get(col, '')),
                         'new_value': pif.form.put_text_input(
@@ -1671,7 +1624,7 @@ class LinkScraper(object):
         if not page_id.startswith('single'):
             return ''
         page_id = page_id[7:]
-        if mod := self.pif.make_man_item(self.pif.dbh.fetch_casting(page_id)):
+        if mod := self.pif.dbh.make_man_item(self.pif.dbh.fetch_casting(page_id)):
             return 'single.' + mod.id
         if mod := self.pif.dbh.fetch_casting_by_alias(page_id):
             return 'single.' + mod['casting.id']
@@ -1680,7 +1633,7 @@ class LinkScraper(object):
     def scrape_link(self, url, lnk, txt):
         return {
             'page_id': self.calc_page_id(lnk, txt),
-            'url': urllib.parse.urljoin(url, self.clean_link(lnk)),
+            'url': useful.fmt.urljoin(url, self.clean_link(lnk)),
             'name': self.clean_name(lnk, txt),
         }
 
@@ -1779,7 +1732,7 @@ class LinkScraperMBDB(LinkScraper):
         toplinks = re.compile(top_re_str, re.I | re.M | re.S).findall(topdata)
         links = []
         for lnk in toplinks:
-            links.extend(super().links_parse(urllib.parse.urljoin(url, lnk[0])))
+            links.extend(super().links_parse(useful.fmt.urljoin(url, lnk[0])))
         return links
 
     def is_valid_link(self, url, lnk):
@@ -1846,7 +1799,7 @@ def add_links(pif):
 
 def add_links_ask(pif):
     '''Top level of phase 1.'''
-    asslinks = pif.dbh.fetch_link_lines(flags=config.FLAG_LINK_LINE_ASSOCIABLE)
+    asslinks = pif.dbh.fetch_link_lines(flags=config.Flag.LINK_LINE_ASSOCIABLE)
 
     entries = [
         {'title': "URL to scrape:", 'value': pif.form.put_text_input("url", 256, 80, value='')},
@@ -1856,16 +1809,16 @@ def add_links_ask(pif):
         {'title': '', 'value': pif.form.put_button_input()},
     ]
 
-    header = '<form name="mass" action="mass.cgi">' + pif.create_token()
-    footer = pif.form.put_hidden_input(tymass='links') + "</form><p>"
+    header = '<form name="mass" action="/mass/links/">' + pif.create_token()
+    footer = "</form><p>"
 
     for lnk in asslinks:
         if lnk['link_line.id'] in link_scraper:
-            footer += '{} {}<br>\n'.format(lnk['link_line.id'],
-                                           pif.ren.format_link(lnk['link_line.url'], lnk['link_line.name']))
+            llink = useful.fmt.link(lnk['link_line.url'], lnk['link_line.name'])
+            footer += f"{lnk['link_line.id']} {llink}<br>\n"
     lsections = [render.Section(colist=['title', 'value'], range=[render.Range(entry=entries)], note='', noheaders=True,
                                 header=header, footer=footer)]
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=lsections), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=lsections), nofooter=True)
 
 
 # +-----------------+--------------+------+-----+---------+----------------+
@@ -1898,7 +1851,7 @@ def add_links_scrape(pif):
         raise useful.SimpleError(f"no scraper for {site}", status=404)
     scraper = scraper(pif)
 
-    header = '<form method="post" action="mass.cgi">' + pif.create_token()
+    header = '<form method="post" action="/mass/links/">' + pif.create_token()
 
     columns = ['ch', 'url', 'page_id', 'name', 'description', 'country']
     found = 0
@@ -1913,24 +1866,19 @@ def add_links_scrape(pif):
             found += 1
             continue
         entries.append({
-            'ch': pif.form.put_checkbox('ch.' + str(cnt), [('1', '')], checked=['1']),
-            'url':
-                pif.ren.format_link(dat['url']) +
-                pif.form.put_hidden_input(**{'url.' + str(cnt): dat['url']}),
-            'page_id': pif.form.put_text_input('page_id.' + str(cnt), 256, 20, dat['page_id']),
-            'name': pif.form.put_text_input('name.' + str(cnt), 256, 40, dat['name']),
-            'description': pif.form.put_text_input('description.' + str(cnt), 256, 20, ''),
-            'country': pif.form.put_text_input('country.' + str(cnt), 2, 2, ''),
+            'ch': pif.form.put_checkbox(f'ch.{cnt}', [('1', '')], checked=['1']),
+            'url': useful.fmt.link(dat['url']) + pif.form.put_hidden_input({f'url.{cnt}': dat['url']}),
+            'page_id': pif.form.put_text_input(f'page_id.{cnt}', 256, 20, dat['page_id']),
+            'name': pif.form.put_text_input(f'name.{cnt}', 256, 40, dat['name']),
+            'description': pif.form.put_text_input(f'description.{cnt}', 256, 20, ''),
+            'country': pif.form.put_text_input(f'country.{cnt}', 2, 2, ''),
         })
         cnt += 1
-    footer = pif.form.put_button_input('save')
-    footer += pif.form.put_hidden_input(tymass='links')
-    footer += "%d found and dropped" % found
-    footer += "</form>"
+    footer = f"{pif.form.put_button_input('save')} {found} found and dropped</form>"
 
     lsections = [render.Section(colist=columns, range=[render.Range(entry=entries)],
                                 header=header, footer=footer)]
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=lsections), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=lsections), nofooter=True)
 
 
 def add_links_final(pif):
@@ -1981,10 +1929,10 @@ def add_book(pif):
 def add_book_ask(pif, book_id=None):
     book = {}
     if book_id:
-        book = pif.dbh.fetch('book', where="id=%s" % book_id, tag='mass_book')
+        book = pif.dbh.fetch_book(where=f"id={book_id}")
         book = book[0] if book else {}
 
-    header = '<form name="mass" action="mass.cgi">' + pif.create_token()
+    header = '<form name="mass" action="/mass/book/">' + pif.create_token()
     entries = [
         {'title': "ID:",
          'value': pif.form.put_text_input("id", 64, 64, value='') + pif.form.put_button_input('clone')},
@@ -2003,15 +1951,15 @@ def add_book_ask(pif, book_id=None):
         {'title': "Picture ID:",
          'value': pif.form.put_text_input("pic_id", 16, 16, value=book.get('book.pic_id', ''))},
         {'title': "Picture URL:", 'value': pif.form.put_text_input("pic_url", 256, 80, value='')},
-        {'title': '', 'value': '{}{}{}{}'.format(
-            pif.form.put_button_input('save'), pif.form.put_button_reset('mass'),
-            pif.ren.format_button_link('book', 'biblio.cgi?edit=1'),
-            pif.ren.format_button_link('edit', 'editor.cgi?table=book'))}
+        {'title': '', 'value': (
+            pif.form.put_button_input('save') + pif.form.put_button_reset('mass') +
+            useful.fmt.button('book', '/biblio/', args={'edit': 1}) +
+            useful.fmt.button('edit', '/editor/book/'))}
     ]
-    footer = pif.form.put_hidden_input(tymass='book') + "</form><p>"
+    footer = "</form><p>"
     lsections.append(render.Section(colist=['title', 'value'], range=[render.Range(entry=entries)],
                                     noheaders=True, footer=footer))
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=lsections), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=lsections), nofooter=True)
 
 
 def add_book_final(pif):
@@ -2019,25 +1967,25 @@ def add_book_final(pif):
     if not pif.form.has('title'):
         raise useful.SimpleError("No title supplied.", status=404)
     if pif.form.get_raw('isbn'):
-        if pif.dbh.fetch('book', where="isbn='%s'" % pif.form.get_raw('isbn'), tag='mass_book'):
+        if pif.dbh.fetch_book(where=f"isbn='{pif.form.get_raw('isbn')}'"):
             raise useful.SimpleError("That isbn is already in use.")
     if pif.form.get_raw('pic_id') and pif.form.get_raw('pic_url'):
-        if pif.dbh.fetch('book', where="pic_id='%s'" % pif.form.get_raw('pic_id'), tag='mass_book'):
+        if pif.dbh.fetch_book(where=f"pic_id='{pif.form.get_raw('pic_id')}'"):
             raise useful.SimpleError("That pic_id is already in use.")
-        images.grab_url_file(pif.form.get_raw('pic_url'), '.' + config.IMG_DIR_BOOK, pif.form.get_raw('pic_id'))
+        images.grab_url_file(pif.form.get_raw('pic_url'), '.' + config.ImgDir.BOOK.top, pif.form.get_raw('pic_id'))
     vals = {
         'author': pif.form.get_raw('author'),
         'title': pif.form.get_raw('title'),
         'publisher': pif.form.get_raw('publisher'),
         'year': pif.form.get_raw('year'),
         'isbn': pif.form.get_raw('isbn'),
-        'flags': config.FLAG_ITEM_HIDDEN if pif.form.get_int('flags') else 0,
+        'flags': config.Flag.ITEM_HIDDEN if pif.form.get_int('flags') else 0,
         'pic_id': pif.form.get_raw('pic_id'),
     }
     ostr += str(vals)
     ostr += str(pif.dbh.write('book', vals, newonly=True, tag='mass_book', verbose=True)) + '<br>'
     if vals['pic_id']:
-        ostr += pif.ren.format_image_required(vals['pic_id'], pdir='.' + config.IMG_DIR_BOOK)
+        ostr += pif.ren.img.format_required(vals['pic_id'], pdir='.' + config.ImgDir.BOOK.top)
     return pif.ren.format_template('blank.html', content=ostr)
 
 
@@ -2069,17 +2017,14 @@ def add_ads_ask(pif):
         ads = pif.dbh.fetch_publications(country=cy, year=yr, order='base_id.id', model_type='AD')
         ad_id += chr(ord(ads[-1]['base_id.id'][8]) + 1) if ads else 'a'
 
-    header = '<form name="mass" action="mass.cgi">' + pif.create_token()
+    header = '<form name="mass" action="/mass/ads/">' + pif.create_token()
     if desc == ad_id and '_' in desc:
         desc = desc[desc.find('_') + 1:].replace('_', ' ').title()
     if not yr and not cy and ad_id.startswith('ad'):
         if ad_id[4:8].isdigit():
             yr = ad_id[4:8]
         cy = ad_id[2:4].upper()
-    name = 'Advertisement'
-    name += ' ;- ' + mbdata.get_countries().get(cy, 'International')
-    if yr:
-        name += ' - ' + yr
+    name = f"Advertisement ;- {mbdata.Country.get(cy, 'International')}{f' - {yr}' if yr else ''}"
     entries = [
         {'title': "ID:", 'value': pif.form.put_text_input("id", 64, 64, value=ad_id)},
         {'title': "Raw Name:", 'value': pif.form.put_text_input("rawname", 64, 64, value=name)},
@@ -2088,13 +2033,12 @@ def add_ads_ask(pif):
         {'title': "Country:", 'value': pif.form.put_text_input("country", 16, 16, value=cy)},
         {'title': '', 'value': pif.form.put_button_input('save') + pif.form.put_button_reset('mass')},
     ]
-    footer = pif.form.put_hidden_input(tymass='ads')
-    footer += pif.form.put_hidden_input(o_id=o_ad_id)
-    footer += "</form><p>" + pif.ren.format_image_required(o_ad_id, pdir=config.IMG_DIR_ADS, largest='e')
+    footer = pif.form.put_hidden_input(o_id=o_ad_id)
+    footer += "</form><p>" + pif.ren.img.format_required(o_ad_id, pdir=config.ImgDir.ADS.top, largest='e')
     lsections = []
     lsections.append(render.Section(colist=['title', 'value'],
                                     range=[render.Range(entry=entries)], noheaders=True, header=header, footer=footer))
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=lsections), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=lsections), nofooter=True)
 
 
 def add_ads_final(pif):
@@ -2119,9 +2063,8 @@ def add_ads_final(pif):
         'section_id': '',
     })) + '<br>'
     o_id = pif.form.get_raw('o_id')
-    if o_id and o_id != ad_id and os.path.exists('.' + config.IMG_DIR_ADS + '/' + o_id + '.jpg'):
-        useful.file_mover('.' + config.IMG_DIR_ADS + '/' + o_id + '.jpg',
-                          '.' + config.IMG_DIR_ADS + '/' + ad_id + '.jpg', mv=True)
+    if o_id and o_id != ad_id and os.path.exists(f'{config.ImgDir.ADS.rel}/{o_id}.jpg'):
+        useful.fil.mover(f'{config.ImgDir.ADS.rel}/{o_id}.jpg', f'{config.ImgDir.ADS.rel}/{ad_id}.jpg', mv=True)
     return pif.ren.format_template('blank.html', content=ostr)
 
 # ------- matrix ---------------------------------------------------
@@ -2142,7 +2085,7 @@ def add_matrix_ask(pif):
     pid = pif.form.get_raw('id')
     if '.' in pid:
         pid = pid[pid.find('.') + 1:]
-    header = '<form action="mass.cgi">' + pif.create_token()
+    header = '<form action="/mass/matrix/">' + pif.create_token()
     entries = [
         {'title': 'Year:', 'value': pif.form.put_text_input("year", 4, 4)},
         {'title': 'Page ID:', 'value': pif.form.put_text_input("page_id", 24, 24)},
@@ -2154,12 +2097,12 @@ def add_matrix_ask(pif):
         {'title': '', 'value': 'bar file: num|man_id|name -- only one of: number, file, ref_id'},
         {'title': '', 'value': pif.form.put_button_input()},
     ]
-    footer = pif.form.put_hidden_input(tymass='matrix', verbose='1')
+    footer = pif.form.put_hidden_input(verbose='1')
     footer += "</form>"
     llineup.section.append(
         render.Section(colist=['title', 'value'], range=[render.Range(entry=entries)], noheaders=True,
                        header=header, footer=footer))
-    header = '<form action="vars.cgi" name="vars" method="post">' + pif.create_token()
+    header = f'<form action="/id/vars/" name="vars" method="post">{pif.create_token()}'
     entries = [
         {'title': '', 'value': 'Model Search'},
         {'title': 'MAN:', 'value': pif.form.put_text_input("mod", 12, 12)},
@@ -2171,7 +2114,7 @@ def add_matrix_ask(pif):
     footer += "</form>"
     llineup.section.append(render.Section(
         colist=['title', 'value'], range=[render.Range(entry=entries)], noheaders=True, header=header, footer=footer))
-    return pif.ren.format_template('simplelistix.html', llineup=llineup, nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=llineup, nofooter=True)
 
 
 '''
@@ -2214,14 +2157,13 @@ def add_matrix_form(pif):
     page = pif.dbh.fetch_page(id=page_id)
     section = pif.dbh.fetch_section(page_id=page_id, sec_id=section_id)
     category = ''
-    useful.write_message('page', str(page))
-    useful.write_message('section', str(section))
+    useful.msg.write('page', str(page))
+    useful.msg.write('section', str(section))
 
     header = '<hr>\n'
     header += str(pif.form) + '<hr>\n'
-    header += '<form action="mass.cgi" method="post">\n' + pif.create_token()
-    header += '<input type="hidden" name="verbose" value="1">\n'
-    header += '<input type="hidden" name="tymass" value="matrix">\n'
+    header += '<form action="/mass/matrix/" method="post">\n' + pif.create_token()
+    header += pif.form.put_hidden_input(verbose=1)
 
     if page:
         header += id_attributes(pif, 'page_info', page)
@@ -2243,10 +2185,10 @@ def add_matrix_form(pif):
         }
 
     linmod = pif.dbh.depref('lineup_model', pif.dbh.fetch_lineup_model(
-        where=f"mod_id='{page_id}' and picture_id='{section_id}'"))
+        where={"mod_id": f"'{page_id}'", "picture_id": f"'{section_id}'"}))
     linmod = linmod[0] if linmod else {
         'id': 0,  # delete later
-        'base_id': '%sX1100' % year,
+        'base_id': f'{year}X1100',
         'mod_id': page_id,
         'sub_id': section_id,
         'number': 0,
@@ -2277,7 +2219,7 @@ def add_matrix_form(pif):
     footer += '</form>'
     llistix.section[-1].footer = footer
 
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 def add_matrix_model(pif, section, ref_id=None):
@@ -2313,7 +2255,7 @@ def add_matrix_model(pif, section, ref_id=None):
             if dispo not in mmodels:
                 mmodels[dispo] = {'matrix_model.display_order': dispo, 'vars': []}
             if mmodels[dispo].get('matrix_model.id'):
-                useful.write_message(
+                useful.msg.write(
                     'duplicate matrix_model entry found:', mmodels[dispo]['matrix_model.id'], mmdb['matrix_model.id'])
             mmodels[dispo].update(mmdb)
             if mmdb['v.var']:
@@ -2321,26 +2263,24 @@ def add_matrix_model(pif, section, ref_id=None):
 
     entries = [
         {
-            'mod_id': pif.form.put_hidden_input({
-                'mm.id.%s' % key: mod.get('matrix_model.id', ''),
-                'mm.matrix_id.%s' % key:
-                    mod.get('matrix_model.matrix_id', '')}) +
-                pif.ren.format_link("single.cgi?id=%s" % mod.get('matrix_model.mod_id', ''),
-                                    mod.get('matrix_model.mod_id', '')) + ' ' +
-                pif.form.put_text_input("mm.mod_id.%s" % key, 8, 8, value=mod.get('matrix_model.mod_id', '')),
+            'mod_id': (pif.form.put_hidden_input(
+                {f'mm.id.{key}': mod.get('matrix_model.id', ''),
+                 f'mm.matrix_id.{key}': mod.get('matrix_model.matrix_id', '')}) +
+                useful.fmt.link(f"/id/{mod.get('matrix_model.mod_id', '')}/", mod.get('matrix_model.mod_id', '')) + ' ' +
+                pif.form.put_text_input(f"mm.mod_id.{key}", 8, 8, value=mod.get('matrix_model.mod_id', ''))),
             'var_id': pif.form.put_text_input(
-                "mm.var_id.%s" % key, 20, 20, value='/'.join(sorted(set(mod.get('vars', []))))),
+                f"mm.var_id.{key}", 20, 20, value='/'.join(sorted(set(mod.get('vars', []))))),
             'display_order': 'disp ' + pif.form.put_text_input(
-                "mm.display_order.%s" % key, 3, 3, value=mod.get('matrix_model.display_order', '')),
-            'edit': pif.ren.format_button_link(
-                'edit', pif.dbh.get_editor_link(
+                f"mm.display_order.{key}", 3, 3, value=mod.get('matrix_model.display_order', '')),
+            'edit': useful.fmt.button(
+                'edit', useful.fmt.editor_link(
                     'matrix_model',
-                    **pif.dbh.make_id('matrix_model', mod, 'matrix_model' + '.'))) + str(mod.get('matrix_model.id', '')),
-            'name': pif.form.put_text_input("mm.name.%s" % key, 80, 20, value=mod_name(mod)),
+                    **pif.dbh.make_row_id('matrix_model', mod, 'matrix_model' + '.'))) + str(mod.get('matrix_model.id', '')),
+            'name': pif.form.put_text_input(f"mm.name.{key}", 80, 20, value=mod_name(mod)),
             'range_id': pif.form.put_text_input(
-                "mm.range_id.%s" % key, 4,
+                f"mm.range_id.{key}", 4,
                 value=mod.get('matrix_model.range_id', mod.get('matrix_model.display_order', '0'))),
-            'flags': pif.form.put_text_input("mm.flags.%s" % key, 4, value=str(mod.get('matrix_model.flags', 0))),
+            'flags': pif.form.put_text_input(f"mm.flags.{key}", 4, value=str(mod.get('matrix_model.flags', 0))),
         }
         for key, mod in sorted(mmodels.items())]
 
@@ -2353,12 +2293,12 @@ def add_matrix_save(pif):
     page_info = pif.form.get_dict(start='page_info.')
     section = pif.form.get_dict(start='section.')
     lineup_model = pif.form.get_dict(start='lineup_model.')
-    # useful.write_message('page_info', page_info)
+    # useful.msg.write('page_info', page_info)
     pif.dbh.insert_or_update_page(page_info)
-    # useful.write_message('section', section)
+    # useful.msg.write('section', section)
     pif.dbh.insert_or_update_section(section)
     if not pif.form.get_int('nope'):
-        useful.write_message('lineup_model', lineup_model)
+        useful.msg.write('lineup_model', lineup_model)
         if 'id' in lineup_model and not lineup_model['id']:
             del lineup_model['id']
         pif.dbh.insert_lineup_model(lineup_model, newonly=False)
@@ -2366,8 +2306,8 @@ def add_matrix_save(pif):
     modvars = []
     # this really likes making duplicates.  stahp.
     if pif.form.get('mmclear') == '1':
-        print('clearing', page_info['id'], section['id'])
-        print(str(pif.dbh.delete_matrix_models(page_id=page_info['id'], sec_id=section['id'])) + '<br>')
+        useful.msg.write('clearing', page_info['id'], section['id'])
+        useful.msg.write(str(pif.dbh.delete_matrix_models(page_id=page_info['id'], sec_id=section['id'])) + '<br>')
     for root in pif.form.roots(start='mm.name'):
         mm = pif.form.get_dict(start='mm.', end=root)
         if not mm.get('mod_id'):
@@ -2381,12 +2321,12 @@ def add_matrix_save(pif):
             mod = pif.dbh.fetch_base_id(mm['mod_id'])
             mm['name'] = mod['rawname'].replace(';', ' ')
         mm.update(thisis)
-        useful.write_message('matrix_model', mm)
+        useful.msg.write('matrix_model', mm)
         pif.dbh.insert_or_update_matrix_model(mm, verbose=True)
-    useful.write_message('MODVARS', modvars)
-    useful.write_message('ref_id', page_info['id'], 'sec_id', section['id'], 'category', category)
+    useful.msg.write('MODVARS', modvars)
+    useful.msg.write('ref_id', page_info['id'], 'sec_id', section['id'], 'category', category)
     # pif.dbh.update_variation_selects_for_ref(modvars, ref_id=page_info['id'], sec_id=section['id'], category=category)
-    useful.write_message(modvars, page_info['id'], section['id'], category)
+    useful.msg.write(modvars, page_info['id'], section['id'], category)
     return
 
     # if pif.form.has('o_id'):  # update existing records
@@ -2398,9 +2338,9 @@ def add_matrix_save(pif):
     #         pif.dbh.update_variation_select_subid(
     #             pif.form.get_raw('matrix.id'), pif.form.get_raw('matrix.page_id'), pif.form.get_raw('o_id'))
     #         # ok, this is pretty cool.  I should do this.
-    #         if os.path.exists(pif.ren.pic_dir + '/' + pif.form.get_raw('o_id') + '.jpg'):
-    #             os.rename(pif.ren.pic_dir + '/' + pif.form.get_raw('o_id') + '.jpg',
-    #                       pif.ren.pic_dir + '/' + pif.form.get_raw('matrix.id') + '.jpg')
+    #         if os.path.exists(pif.ren.img.pic_dir + '/' + pif.form.get_raw('o_id') + '.jpg'):
+    #             os.rename(pif.ren.img.pic_dir + '/' + pif.form.get_raw('o_id') + '.jpg',
+    #                       pif.ren.img.pic_dir + '/' + pif.form.get_raw('matrix.id') + '.jpg')
     #     pif.dbh.update_matrix(pif.form.get_raw('o_id'),
     #                           {x: pif.form.get_raw('matrix.' + x) for x in p_table_data.columns})
 
@@ -2428,7 +2368,7 @@ def add_matrix_save(pif):
     #             del values['id']
     #             pif.dbh.insert_lineup_model(values)
 
-    # print(pif.ren.format_link("matrixs.cgi?page=%s&id=%s" % (pif.form.get_raw('matrix.section_id'),
+    # print(useful.fmt.link("/series/%s/"id=%s" % (pif.form.get_raw('matrix.section_id'),
     # pif.form.get_raw('matrix.id')), "matrix"))
 
 
@@ -2444,62 +2384,59 @@ def add_attr_pics(pif):
 
 
 def add_attr_pics_ask(pif):
-    header = '<form action="mass.cgi">' + pif.create_token()
+    header = '<form action="/mass/attrpics/">' + pif.create_token()
     entries = [
-        {'title': 'Type:', 'value': pif.form.put_select('attr_type', mbdata.image_adds_list, blank='')},
-        {'title': '', 'value': '{} {} {} {}'.format(
-            pif.form.put_button_input(),
-            pif.ren.format_button_link('customs', '/cgi-bin/custom.cgi'),
-            pif.ren.format_button_link('errors', '/cgi-bin/errors.cgi'),
-            pif.ren.format_button_link('prepros', '/cgi-bin/prepro.cgi'))}
+        {'title': 'Type:', 'value': pif.form.put_select('attr_type', mbdata.ImgAdd.select(), blank='')},
+        {'title': '', 'value': (
+            f"{pif.form.put_button_input()} "
+            f"{useful.fmt.button('customs', '/custom/')} "
+            f"{useful.fmt.button('errors', '/errors/')} "
+            f"{useful.fmt.button('prepros', '/prepro/')}")}
     ]
-    footer = pif.form.put_hidden_input(tymass='attrpics', verbose='1') + "</form>"
+    footer = pif.form.put_hidden_input(verbose='1') + "</form>"
     lsection = render.Section(colist=['title', 'value'],
                               range=[render.Range(entry=entries)], noheaders=True, header=header, footer=footer)
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=[lsection]), nofooter=True)
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=[lsection]), nofooter=True)
 
 
 def add_attr_pics_form(pif):
     pref = pif.form.get_raw('attr_type')
-    photogs = [(x['id'], x['name']) for x in pif.dbh.fetch_photographers(config.FLAG_ITEM_HIDDEN)]
+    photogs = [(x['id'], x['name']) for x in pif.dbh.fetch_photographers(config.Flag.ITEM_HIDDEN)]
     credits = {x['photo_credit.name']: x['photo_credit.photographer_id']
-               for x in pif.dbh.fetch_photo_credits(path=config.IMG_DIR_ADD[1:])}
+               for x in pif.dbh.fetch_photo_credits(path=config.ImgDir.ADD.rel)}
     fl, rl = get_attr_pics(pif, pref)
 
     def attr_pic_rec(rec, recid):
         img = pref + '_' + rec['mod_id'].lower()
         if rec['picture_id']:
             img += '-' + rec['picture_id']
-        pic = pif.ren.format_link('upload.cgi?m={}&suff={}&d={}'.format(
-            rec['mod_id'], rec['picture_id'], '.' + config.IMG_DIR_ADD),
-            pif.ren.fmt_img(img, alt='', pdir=config.IMG_DIR_ADD, required=True))
-        desc = '{} {}<br>{} {}<br>{}<br>{}{}'.format(
-            pif.ren.format_link('single.cgi?id=%s' % rec['mod_id'], rec['mod_id']),
-            pif.ren.format_button_link('edit', pif.dbh.get_editor_link('attribute_picture', id=recid)),
-            pif.form.put_text_input('pic_id.%s' % recid, maxlength=4, showlength=4, value=rec['picture_id']),
-            pif.form.put_checkbox('do.%s' % recid, [('1', 'save')], checked=rec['do']),
-            pif.form.put_checkbox('rm.%s' % recid, [('1', 'del')]),
-            pif.form.put_hidden_input(**{'mod_id.%s' % recid: rec['mod_id'], 'img.%s' % recid: img}),
-            pif.form.put_text_input(
-                'desc.%s' % recid, maxlength=128, showlength=40,
-                value='{}<br>Credit: {}'.format(
-                    rec['description'],
-                    pif.form.put_select('crd.%s' % recid, photogs, selected=credits.get(img), blank=''))))
+        pic = useful.fmt.link(
+            '/upload/', useful.sym.img(img, alt='', pdir=config.ImgDir.ADD.top, required=True),
+            args={'m': rec['mod_id'], 'suff': rec['picture_id'], 'd': f'{config.ImgDir.ADD.rel}'})
+        desc = (
+            f"{useful.fmt.link(f"/id/{rec['mod_id']}/", rec['mod_id'])} "
+            f"{useful.fmt.button('edit', useful.fmt.editor_link('attribute_picture', id=recid))}<br>"
+            f"{pif.form.put_text_input(f'pic_id.{recid}', maxlength=4, showlength=4, value=rec['picture_id'])} "
+            f"{pif.form.put_checkbox(f'do.{recid}', [('1', 'save')], checked=rec['do'])}<br>"
+            f"{pif.form.put_checkbox(f'rm.{recid}', [('1', 'del')])}<br>"
+            f"{pif.form.put_hidden_input({f'mod_id.{recid}': rec['mod_id'], f'img.{recid}': img})}"
+            f"{pif.form.put_text_input(f'desc.{recid}', maxlength=128, showlength=40, value=rec['description'])}<br>"
+            f"Credit: {pif.form.put_select(f'crd.{recid}', photogs, selected=credits.get(img), blank='')}")
         return {
             'pic': pic,
             'desc': desc,
         }
 
     header = '<hr>\n'
-    header += '<form action="mass.cgi" method="post">\n' + pif.create_token()
-    header += pif.form.put_hidden_input(verbose=1, tymass='attrpics', attr_type=pref)
+    header += '<form action="/mass/attrpics/" method="post">\n' + pif.create_token()
+    header += pif.form.put_hidden_input(verbose=1, attr_type=pref)
 
     llistix = render.Listix(note=header)
     entries = [attr_pic_rec(rec, rec['id']) for rec in rl]
     lsec = render.Section(colist=['pic', 'desc'], range=[render.Range(entry=entries)], noheaders=True)
     llistix.section.append(lsec)
 
-    entries = [attr_pic_rec(rec, 'n%s' % num) for num, rec in fl]
+    entries = [attr_pic_rec(rec, f'n{num}') for num, rec in fl]
     lsec = render.Section(colist=['pic', 'desc'], range=[render.Range(entry=entries)], noheaders=True)
     llistix.section.append(lsec)
 
@@ -2508,24 +2445,22 @@ def add_attr_pics_form(pif):
     footer += '</form>'
     llistix.section[-1].footer = footer
 
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 def get_attr_pics(pif, pref):
-    filelist = os.listdir('.' + config.IMG_DIR_ADD)
+    filelist = os.listdir(config.ImgDir.ADD.rel)
     filelist = sorted(list(set([x for x in filelist if x.startswith(pref + '_') and x.endswith('.jpg')])))
     rl = []
 
     pics = pif.dbh.fetch_attribute_pictures_by_type(pref)
     for pic in pics:
         if not pic.get('base_id.id'):
-            print(pic, '<br>')
+            useful.msg.write(pic, '<br>')
             continue
-        if pic['attribute_picture.picture_id']:
-            pic_name = '%s_%s-%s.jpg' % (pic['attribute_picture.attr_type'], pic['base_id.id'].lower(),
-                                         pic['attribute_picture.picture_id'])
-        else:
-            pic_name = '%s_%s.jpg' % (pic['attribute_picture.attr_type'], pic['base_id.id'].lower())
+        pic_name = (f"{pic['attribute_picture.attr_type']}_{pic['base_id.id'].lower()}" +
+                    (f"-{pic['attribute_picture.picture_id']}" if pic['attribute_picture.picture_id'] else '') +
+                    ".jpg")
         rec = {'mod_id': pic['base_id.id'], 'attr_id': pic['attribute_picture.attr_id'], 'attr_type': pref,
                'picture_id': pic['attribute_picture.picture_id'], 'description': pic['attribute_picture.description'],
                'id': pic['attribute_picture.id'], 'do': ['1']}
@@ -2552,7 +2487,7 @@ def get_attr_pics(pif, pref):
 
 
 def add_attr_pics_save(pif):
-    add_dir = '.' + config.IMG_DIR_ADD
+    add_dir = config.ImgDir.ADD.rel
     pref = pif.form.get_raw('attr_type')
     for apid in pif.form.roots(start='mod_id.'):
         inp = pif.form.get_dict(end='.' + apid)
@@ -2560,29 +2495,30 @@ def add_attr_pics_save(pif):
         nimg = pref + '_' + inp['mod_id'].lower()
         if inp['pic_id']:
             nimg += '-' + inp['pic_id']
-        print(apid, inp, nimg)
+        useful.msg.write(apid, inp, nimg)
         rec = {
             'mod_id': pif.form.get_raw('mod_id.' + apid), 'picture_id': pif.form.get_raw('pic_id.' + apid),
             'description': pif.form.get_raw('desc.' + apid), 'attr_id': 0, 'attr_type': pref,
         }
 
         if pif.form.get_bool('rm.' + apid):
-            print('del', pif.dbh.delete_attribute_picture(apid))
+            useful.msg.write('del', pif.dbh.delete_attribute_picture(apid))
         if pif.form.get_bool('do.' + apid):
             if apid.startswith('n'):
-                print('add', pif.dbh.add_attribute_picture(rec))
+                useful.msg.write('add', pif.dbh.add_attribute_picture(rec))
             else:
-                print('upd', pif.dbh.update_attribute_picture(rec, apid))
+                useful.msg.write('upd', pif.dbh.update_attribute_picture(rec, apid))
 
         if oimg != nimg and not os.path.exists(add_dir + '/' + nimg + '.jpg'):
-            useful.file_mover(add_dir + '/' + oimg + '.jpg', add_dir + '/' + nimg + '.jpg', mv=True)
-            if pif.form.get_raw('crd.' + apid, config.IMG_DIR_ADD[1:], oimg):
-                print('crd', pif.dbh.delete_photo_credit(config.IMG_DIR_ADD[1:], oimg))
+            useful.fil.mover(add_dir + '/' + oimg + '.jpg', add_dir + '/' + nimg + '.jpg', mv=True)
+            if pif.form.get_raw('crd.' + apid, config.ImgDir.ADD.rel, oimg):
+                useful.msg.write('crd', pif.dbh.delete_photo_credit(config.ImgDir.ADD.rel, oimg))
 
         if pif.form.get_raw('crd.' + apid):
-            print('crd', pif.dbh.write_photo_credit(pif.form.get_raw('crd.' + apid), config.IMG_DIR_ADD[1:], oimg))
+            useful.msg.write(
+                'crd', pif.dbh.write_photo_credit(pif.form.get_raw('crd.' + apid), config.ImgDir.ADD.rel, oimg))
 
-        print('<br>')
+        useful.msg.write('<br>')
 
 
 # ------- photogs --------------------------------------------------
@@ -2601,18 +2537,18 @@ def add_photogs_form(pif):
     def photog_rec(rec):
         recid = rec['id']
         return {
-            'X': pif.form.put_checkbox('X.%s' % recid, [('1', '')],
-                                       checked='1' if not rec['flags'] & config.FLAG_ITEM_HIDDEN else ''),
-            'id': pif.form.put_text_input('id.%s' % recid, maxlength=4, showlength=4, value=rec['id']),
-            'name': pif.form.put_text_input('name.%s' % recid, maxlength=32, showlength=32, value=rec['name']),
-            'url': pif.form.put_text_input('url.%s' % recid, maxlength=128, showlength=64, value=rec['url']),
+            'X': pif.form.put_checkbox(f'X.{recid}', [('1', '')],
+                                       checked='1' if not rec['flags'] & config.Flag.ITEM_HIDDEN else ''),
+            'id': pif.form.put_text_input(f'id.{recid}', maxlength=4, showlength=4, value=rec['id']),
+            'name': pif.form.put_text_input(f'name.{recid}', maxlength=32, showlength=32, value=rec['name']),
+            'url': pif.form.put_text_input(f'url.{recid}', maxlength=128, showlength=64, value=rec['url']),
         }
 
-    header = '<hr>\n<form action="mass.cgi" method="post">\n' + pif.create_token()
-    header += pif.form.put_hidden_input(verbose=1, tymass='photogs')
+    header = '<hr>\n<form action="/mass/photogs/" method="post">\n' + pif.create_token()
+    header += pif.form.put_hidden_input(verbose=1)
 
     footer = pif.form.put_button_input("save")
-    footer += pif.ren.format_button_link('add', '/cgi-bin/editor.cgi?table=photographer&id=&add=1')
+    footer += useful.fmt.button('add', '/editor/photographer/', args={'id': '', 'add': 1})
     footer += '</form>'
 
     entries = [photog_rec(rec) for rec in photographers]
@@ -2620,14 +2556,14 @@ def add_photogs_form(pif):
                           noheaders=True, footer=footer)
     llistix = render.Listix(section=[lsec], note=header)
 
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 def add_photogs_save(pif):
     for phid in pif.form.roots(start='id.'):
         inp = pif.form.get_dict(end='.' + phid)
-        flags = config.FLAG_ITEM_HIDDEN if inp.get('X') else 0
-        print(phid, inp, flags)
+        flags = config.Flag.ITEM_HIDDEN if inp.get('X') else 0
+        useful.msg.write(phid, inp, flags)
         # rec = {
         #     'id': inp['id'],
         #     'name': inp['name'],
@@ -2635,7 +2571,7 @@ def add_photogs_save(pif):
         #     'flags': flags,
         # }
 
-        print('<br>')
+        useful.msg.write('<br>')
 
 
 # ------- period ---------------------------------------------------
@@ -2657,19 +2593,18 @@ def period_main(pif):
 
 
 def period_ask(pif, period_id=None):
-    wheres = [f'flags&{config.FLAG_BOOK_MAGAZINE}={config.FLAG_BOOK_MAGAZINE}']
+    wheres = [f'flags&{config.Flag.BOOK_MAGAZINE}={config.Flag.BOOK_MAGAZINE}']
     if period_id:
         wheres.append(f'pub_id={period_id}')
-    header = '<form>'
+    header = f'<form action="{make_action(pif)}>'
     footer = "</form>"
     llistix = render.Listix(section=[render.Section(colist=['q', 'a'], range=[render.Range(
         entry=[{'q': 'Periodical', 'a': pif.form.put_select('period', [
-            (x['id'], x['title']) for x in pif.dbh.depref('book', pif.dbh.fetch(
-                'book', where=wheres, tag='MassPeriod', verbose=True))])},
-            {'q': '', 'a': pif.form.put_button_input('submit') + mass_type_reinput(pif)}])],
+            (x['id'], x['title']) for x in pif.dbh.depref('book', pif.dbh.fetch_book(where=wheres))])},
+            {'q': '', 'a': pif.form.put_button_input('submit')}])],
         noheaders=True, footer=footer)], note=header)
 
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
     # book ['id', 'author', 'title', 'publisher', 'year', 'isbn', 'flags', 'pic_id']
     # periodical ['id', 'pub_id', 'volume', 'issue', 'date', 'pages']
@@ -2684,7 +2619,7 @@ def period_list(pif, period_id):
 
     def ent(x):
         x = pif.dbh.depref('periodical', x)
-        x['id'] = pif.ren.format_link(url=f'mass.cgi?issue={x["id"]}&tymass=period', txt=str(x['id']))
+        x['id'] = useful.fmt.link(url=f'/mass/period/issue={x["id"]}', txt=str(x['id']))
         return x
 
     entries = [ent(x) for x in pif.dbh.fetch('periodical', where=wheres, tag='MassPeriod', verbose=True)]
@@ -2692,7 +2627,7 @@ def period_list(pif, period_id):
         entry=entries)],
         footer=footer)], note=header)
 
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 def period_edit_issue(pif, period_id):
@@ -2710,7 +2645,7 @@ def period_edit_issue(pif, period_id):
         entry=entries)],
         footer=footer)], note=header)
 
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 def period_save(pif):
@@ -2730,9 +2665,9 @@ def mbusa_main(pif):
     def ent(x):
         x = pif.dbh.depref('mbusa', x)
         if x['var_id']:
-            x['var_id'] = pif.ren.format_link(f'/cgi-bin/vars.cgi?edt=1&mod={x["mod_id"]}&var={x["var_id"]}', x["var_id"])
-        x['mod_id'] = pif.ren.format_link(f'/cgi-bin/single.cgi?id={x["mod_id"]}', x["mod_id"])
-        x['id'] = pif.ren.format_link(pif.dbh.get_editor_link('mbusa', id=x['id']), str(x['id']))
+            x['var_id'] = useful.fmt.link(f'/id/{x["mod_id"]}/{x["var_id"]}/?edt=1', x["var_id"])
+        x['mod_id'] = useful.fmt.link(f'/id/{x["mod_id"]}/', x["mod_id"])
+        x['id'] = useful.fmt.link(useful.fmt.editor_link('mbusa', id=x['id']), str(x['id']))
         return x
 
     entries = [ent(x) for x in pif.dbh.fetch_mbusa_entries(mod_id, var_id, date)]
@@ -2740,13 +2675,14 @@ def mbusa_main(pif):
     llistix = render.Listix(
         section=[render.Section(colist=table.columns, range=[render.Range(entry=entries)], footer=footer)], note=header)
 
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 # ------- vehicle type ---------------------------------------------
 
 
 def vt_edit(pif):
+    pif.get_vehicle_types()
     if pif.form.get('vtset'):
         for key in pif.form.keys(start='vt_'):
             val = ''.join(pif.form.get_list(key))
@@ -2758,24 +2694,21 @@ def vt_edit(pif):
             pif.dbh.write_casting(values={'country': pif.form.get_str(key)}, id=key[3:])
 
     manitem = pif.dbh.make_man_item(pif.dbh.fetch_casting(pif.form.get_id('mod_id')))
-    flago = mflags.FlagList()
-
     manitem.flag = (manitem.country or "") + ' '
-    if manitem.country in flago:
-        manitem.flag += pif.ren.format_image_flag(manitem.country, flago[manitem.country])
+    if manitem.country in pif.flago:
+        manitem.flag += pif.ren.img.format_flag(manitem.country, pif.flago[manitem.country])
     elif manitem.unlicensed == '-':
-        manitem.flag = pif.ren.format_image_art('mbx.gif')
+        manitem.flag = pif.ren.img.format_art('mbx.gif')
     manitem.makename = ' - '.join([
-        pif.ren.format_link("/cgi-bin/makes.cgi?make={}".format(
-            x.get('vehicle_make.id', '???') or 'unl'), x.get('vehicle_make.name', 'unset') or 'unlicensed')
-        for x in pif.dbh.fetch_casting_makes(manitem.id)
-    ])
+        useful.fmt.link(
+            f"/make/{x.get('vehicle_make.id', 'unk') or 'unl'}/",
+            x.get('vehicle_make.name', 'unset') or 'unlicensed') for x in pif.dbh.fetch_casting_makes(manitem.id)])
     sel = '<br>'.join([
         pif.form.put_checkbox(f'vt_{manitem.id}',
-                              [[x, mbdata.vehicle_types[x]] for x in mbdata.model_type_chars[:14]],
+                              [[x, mbdata.VehicleType[x].value] for x in mbdata.VehicleType.chars()[:14]],
                               checked=manitem.vehicle_type),
         pif.form.put_checkbox(f'vt_{manitem.id}',
-                              [[x, mbdata.vehicle_types[x]] for x in mbdata.model_type_chars[14:]],
+                              [[x, mbdata.VehicleType[x].value] for x in mbdata.VehicleType.chars()[14:]],
                               checked=manitem.vehicle_type),
         'make: ' + pif.form.put_text_input(f'vm_{manitem.id}', 3, 3, value=manitem.make),
         'country: ' + pif.form.put_text_input(f'co_{manitem.id}', 2, 2, value=manitem.country),
@@ -2783,10 +2716,10 @@ def vt_edit(pif):
     pif.ren.title = 'Vehicle Type Editor'
     return build_simple_kv_listix(pif, [
         ('name', f"{manitem.rawname}<br>{manitem.makename}<br>{manitem.flag}"),
-        ('pic', pif.ren.format_link(
-            f'single.cgi?id={manitem.id}', pif.ren.format_image_required([
+        ('pic', useful.fmt.link(
+            f'/id/{manitem.id}/', pif.ren.img.format_required([
                 f"{manitem.picture_id or manitem.id}"] + [f"{s[8:]}" for s in manitem.descs if s.startswith('same as ')],
-                pdir='.' + config.IMG_DIR_MAN, largest='s', made=manitem.made))),
+                pdir=config.ImgDir.MAN.rel, largest='s', made=manitem.made))),
         ('vehicle type', sel),
         ('', pif.form.put_button_input('do it')),
     ])
@@ -2798,14 +2731,14 @@ def vt_edit(pif):
 def build_simple_kv_listix(pif, entries):
     cols = ['title', 'value']
     return pif.ren.format_template(
-        'simplelistix.html',
-        llineup=render.Listix(section=[
+        'simplix.html',
+        listix=render.Listix(section=[
             render.Section(
                 colist=cols,
-                range=[render.Range(entry=[{x: y for x, y in zip(cols, z)} for z in entries])],
+                range=[render.Range(entry=[{x: y for x, y in zip(cols, z)} for z in entries], styles={'title': '2'})],
                 note='', noheaders=True,
-                header=pif.form.put_form_start(action='mass.cgi', token=pif.dbh.create_token()),
-                footer=f'{mass_type_reinput(pif)}</form>')]), nofooter=True)
+                header=pif.form.put_form_start(action=f"/mass/{pif.form.get_raw('tymass')}/", token=pif.dbh.create_token()),
+                footer='</form>')]), nofooter=True)
 
 
 # ------- ----------------------------------------------------------
@@ -2840,4 +2773,4 @@ mass_mains_hidden = {
 
 
 def mass_sections(pif):
-    return '\n'.join([pif.ren.format_button_link(x, f'?tymass={x}') for x, y in mass_mains_list])
+    return '\n'.join([useful.fmt.button(x, f'/mass/{x}') for x, y in mass_mains_list])

@@ -1,16 +1,28 @@
-body {background-color: #EEE;}
-.tb {width: auto; background-color: #FFF;}
+body {color: #000; background-color: #EEE; font-family: Arial, 'sans-serif';}
+
+.listix {width: auto;}
+.listix .tb {width: auto; background-color: #FFF;}
 .eh_0 {padding-left: 3px; padding-right: 3px;}
 .eb_0 {padding-left: 3px; padding-right: 3px;}
 .eb_2 {background-color: #DDF;}
 .eb_pk {background-color: #DDF;}
 .id {background-color: #DDF;}
-.eh_0 {background-color: #DFD;}
-.eb_0 {background-color: #DFD;}
+.eh {background-color: #DFD;}
+.eb_0 {background-color: #DFF;}
 .hd {background-color: #DFD;}
 
+.tb {padding: 0px; width: 100%; background-color: #FFF;}
+.tb {border-collapse: collapse; border-color: #000000; border-spacing: 1px 0; border-style: solid; border-width: 1px;}
+.sh {font-size: xx-large; padding: 4px; text-align: center; vertical-align: middle;}
+.sh {border-color: #000000; border-style: solid; border-width: thin;}
+.rh {font-size: x-large; padding: 4px; border-color: #000000; border-style: solid none solid none; border-width: 1px;}
+.eh {font-size: large; font-weight: bold; padding-left: 4px; padding-right: 4px; text-align: center; vertical-align: top;}
+.eh {border-color: #000000; border-style: ridge; border-width: thin;}
+.eb {font-size: medium; text-align: left; vertical-align: top;}
+.eb {border-color: #000000; border-style: ridge; border-width: thin;}
+
 .askt {list-style-type: none; border-width: 0px; padding: 0; margin: 0; display: table; width: 100%;}
-.askc {width: 240px; height: 136px; border-style: solid; border-width: 1px; float: left; display: block; padding: 2px; margin: 1px;}
+.askc {width: 240px; height: 146px; border-style: solid; border-width: 1px; float: left; display: block; padding: 2px; margin: 1px;}
 
 .glist img {max-width: 1024px;}
 

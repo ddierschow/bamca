@@ -2,7 +2,16 @@
 {%- import "showix.html" as showix -%}
 
 {%- macro pack_entry(entry) -%}
-{{ entry.text }}
+{% if entry.data %}
+<center><table class="modeltop" id="{{ entry.data.anchor }}"><tr>
+<td class="modelstars">{{ "".join(entry.data.stars) }}</td>
+<td class="modelnumber">{{ entry.data.displayed_id }}</td>
+<td class="modelicons">{{ "".join(entry.data.icons) }}</td>
+</tr></table>
+{{ entry.data.vstr }}
+{{ entry.data.additional }}
+</center>
+{% else %}{{ entry.text }}{% endif %}
 {%- endmacro -%}
 
 {%- block frame_body_panel %}

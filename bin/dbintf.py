@@ -14,10 +14,10 @@ desc_cols = ['field', 'type', 'null', 'key', 'default', 'extra']
 class DB(object):
     dbcs = {}
 
-    def __init__(self, cfg=None, user_id=0, db_logger=None, verbose=False):
+    def __init__(self, cfg=None, user_id=0, db_logger=None, verbose=False, nowrites=False):
         self.verbose = verbose
         self.user_id = user_id
-        self.nowrites = False
+        self.nowrites = nowrites
         self.logger = db_logger
         self.set_config(cfg)
         self.lastrowid = None
@@ -59,12 +59,12 @@ class DB(object):
             query = query.split(None, 1) + ['']
             query = query[0] + ' /* ' + tag + ' */ ' + query[1]
         if verbose:
-            useful.write_comment(f'DB.execute q : "{query}"')
+            useful.msg.comment(f'DB.execute q : "{query}"')
             if args:
                 if logargs:
-                    useful.write_comment(f'     args : {args}')
+                    useful.msg.comment(f'     args : {args}')
                 else:
-                    useful.write_comment(f'     args : {len(args)} redacted')
+                    useful.msg.comment(f'     args : {len(args)} redacted')
             sys.stdout.flush()
         if self.logger:
             self.logger.info(f'q {self.mock}{os.environ.get("REMOTE_ADDR", "")} {query}')
@@ -83,7 +83,7 @@ class DB(object):
             return ([], cu.description, -1)
         resp = cu.fetchall()
         if verbose:
-            useful.write_comment("DB.execute a :", nrows, cu.lastrowid, resp)
+            useful.msg.comment("DB.execute a :", nrows, cu.lastrowid, resp)
             sys.stdout.flush()
         self.lastrowid = cu.lastrowid
         self.lastdescription = cu.description
@@ -94,42 +94,6 @@ class DB(object):
 
     def mockexecute(self, query, args=None, logargs=None, verbose=None, tag=''):
         return ([], [], 0)
-
-    # counter function
-
-    def count(self, countid, tag="Count"):
-        if not self.db:
-            return None
-        res, desc, lid = self.execute(
-            f"insert buser.counter (id, value, timestamp) values ('{countid}', 0, now()) on duplicate key "
-            "update value=value+1, timestamp=now()", verbose=False)
-        self.execute('commit')
-        return res
-
-    # page info functions
-
-    def old_page_info(self, table):
-        res = self.select("page_info,style",
-                          ["page_info.format_type", "page_info.title", "page_info.pic_dir", "page_info.tail",
-                           "style.style_type", "style.style_setting"],
-                          "page_info.id='" + table + "' and page_info.id=style.page_id")
-        if not res:
-            return dict()
-        ret = {
-            "format_type": res[0]["page_info.format_type"],
-            "title": res[0]["page_info.title"],
-            "pic_dir": res[0]["page_info.pic_dir"],
-            "tail": res[0]["page_info.tail"],
-            "style": {}
-        }
-        for r in res:
-            if ',' in str(r["style.style_setting"]):
-                stt = r["style.style_type"]
-                for sts in r["style.style_setting"].split(';'):
-                    sts = sts.split(',')
-                    ret["style"].setdefault(stt, {})
-                    ret["style"][stt][sts[0]] = sts[1]
-        return ret
 
     # generic functions
 
@@ -160,7 +124,7 @@ class DB(object):
                 query += f''' order by {order}'''
             if limit:
                 query += f''' limit {limit}'''
-            # useful.write_comment(query)
+            # useful.msg.comment(query)
             res, desc, lid = self.execute(query, args, logargs=logargs, verbose=verbose)
             if not cols:
                 cols = [x[0] for x in desc]
@@ -209,7 +173,7 @@ class DB(object):
 
     def update(self, table, values, where=None, args=None, logargs=True, tag='', verbose=None):
         if verbose:
-            useful.write_message('update', table, values, where, tag)
+            useful.msg.write('update', table, values, where, tag)
         if self.db:
             query = 'update '
             # if tag:
@@ -266,7 +230,7 @@ class DB(object):
             return res
         return list()
 
-    def insert(self, table, inits={}, args=None, logargs=True, tag='', verbose=None):
+    def insert(self, table, inits={}, args=None, logargs=True, dup=None, tag='', verbose=None):
         if self.db:
             query = 'insert '
             if tag:
@@ -277,6 +241,8 @@ class DB(object):
                 cols.append(key)
                 vals.append(self.db.literal(inits[key]))
             query += f'into {table} ({",".join(cols)}) values ({",".join(vals)})'
+            if dup:
+                query += f' on duplicate key {dup}'
             if self.nowrites:
                 res, desc, lid = self.mockexecute(query, args, logargs, verbose=verbose)
             else:

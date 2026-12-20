@@ -62,7 +62,7 @@ assoc_ids = {
 
 
 def get_links(pif, assoc_id):
-    return pif.dbh.fetch_link_lines(where='associated_link=%d' % assoc_ids[assoc_id])
+    return pif.dbh.fetch_link_lines(where=f'associated_link={assoc_ids[assoc_id]}')
 
 
 # an auto link updater would be nice.  this would be part of it.

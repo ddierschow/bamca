@@ -1,7 +1,5 @@
 #!/usr/local/bin/python
 
-# needs print elimination
-
 from functools import reduce
 import glob
 from io import open
@@ -18,103 +16,70 @@ import useful
 
 os.environ['PATH'] += ':/usr/local/bin'
 
-image_content_type = {
-    'bmp': 'Content-Type: image/bmp',
-    'gif': 'Content-Type: image/gif',
-    'ico': 'Content-Type: image/x-icon',
-    'jpg': 'Content-Type: image/jpeg',
-    'jpeg': 'Content-Type: image/jpeg',
-    'png': 'Content-Type: image/png',
-    'tif': 'Content-Type: image/tiff',
-    'webp': 'Content-Type: image/webp',
-    'xbm': 'Content-Type: image/x-xbitmap',
-    '': 'Content-Type: image/jpeg',
-}
-
-image_inputter = {
-    'bmp': [['/usr/local/bin/bmptopnm']],
-    'gif': [['/usr/local/bin/giftopnm']],
-    'ico': [['/usr/local/bin/winicontoppm']],
-    'jpg': [['/usr/local/bin/jpegtopnm']],
-    'jpeg': [['/usr/local/bin/jpegtopnm']],
-    'png': [['/usr/local/bin/pngtopnm']],
-    'tif': [['/usr/local/bin/tifftopnm']],
-    # 'webp': [['/usr/local/bin/dwebp', '-pam']],
-    'xbm': [['/usr/local/bin/xbmtopbm']],
-    # '': [['/usr/local/bin/jpegtopnm']],
-}
-itypes = ['bmp', 'gif', 'ico', 'jpg', 'jpeg', 'png', 'tif', 'xbm']
-
-image_outputter = {
-    'bmp': [['/usr/local/bin/ppmtobmp']],
-    'gif': [['/usr/local/bin/pnmquant', '256'], ['/usr/local/bin/ppmtogif']],
-    # 'gif': [['/usr/local/bin/ppmtogif']],
-    'ico': [['/usr/local/bin/ppmtowinicon']],
-    'jpg': [['/usr/local/bin/pnmtojpeg']],
-    'jpeg': [['/usr/local/bin/pnmtojpeg']],
-    'png': [['/usr/local/bin/pnmtopng']],
-    # 'webp': [['/usr/local/bin/cwebp']],
-    '': [['/usr/local/bin/pnmtojpeg']],
-}
-otypes = ['', 'bmp', 'gif', 'ico', 'jpg', 'png']
-
 s = '_abcdefghijklmnopqrstuvwxyz-'
 t = '0123456789012345678901234567'
 
-img_dir_name = {f'.{x}': y for x, y in mbdata.img_dir_name.items()}
-
 movetos = [
-    config.IMG_DIR_PROD_MWORLD,
-    config.IMG_DIR_PROD_EL_SEG,
-    config.IMG_DIR_PROD_MT_LAUREL,
-    config.IMG_DIR_PROD_TYCO,
-    config.IMG_DIR_PROD_UNIV,
-    config.IMG_DIR_PROD_LSF,
-    config.IMG_DIR_PROD_LRW,
-    config.IMG_DIR_LESNEY,
-    config.IMG_DIR_ACC,
-    config.IMG_DIR_ADS,
-    config.IMG_DIR_BLISTER,
-    config.IMG_DIR_BOOK,
-    config.IMG_DIR_BOX,
-    config.IMG_DIR_REF,
-    config.IMG_DIR_CAT,
-    config.IMG_DIR_PROD_CODE_2,
-    config.IMG_DIR_COLL_43,
-    config.IMG_DIR_CONVOY,
-    config.IMG_DIR_GAME,
-    config.IMG_DIR_ICON,
-    config.IMG_DIR_KING,
-    config.IMG_DIR_MAKE,
-    config.IMG_DIR_PROD_ODDS,
-    config.IMG_DIR_PROD_PROMOS,
-    config.IMG_DIR_PACKAGE,
-    config.IMG_DIR_PICS,
-    config.IMG_DIR_SET_PLAYSET,
-    config.IMG_DIR_SET_PACK,
-    config.IMG_DIR_PROD_PLAYSET,
-    config.IMG_DIR_PROD_PACK,
-    config.IMG_DIR_PROD_COLL_64,
-    config.IMG_DIR_PROD_SERIES,
-    config.IMG_DIR_SKY,
+    'PROD_MWORLD', 'PROD_EL_SEG', 'PROD_MT_LAUREL', 'PROD_TYCO', 'PROD_UNIV', 'PROD_LSF', 'PROD_LRW',
+    'LESNEY', 'ACC', 'ADS', 'BLISTER', 'BOOK', 'BOX', 'REF', 'CAT', 'PROD_CODE_2', 'COLL_43', 'CONVOY',
+    'GAME', 'ICON', 'KING', 'MAKE', 'PROD_ODDS', 'PROD_PROMOS', 'PACKAGE', 'PICS', 'SET_PLAYSET', 'SET_PACK',
+    'PROD_PLAYSET', 'PROD_PACK', 'PROD_COLL_64', 'PROD_SERIES', 'SKY',
 ]
 
-
-def open_input_file(pth):
-    return open(pth, 'rb')
-
-
-def open_write_dev_null():
-    return open('/dev/null', 'wb')
+# not included: man/ mbusa/ mbxf/ old/ pics/ prod/ set/ submitted/ tilley/ tomica/ trash/
+img_sel_cat = [
+    ('unsorted', 'unsorted'),
+    ('acc', 'Accessories'),
+    ('ads', 'Advertising'),
+    ('bigmx', 'BigMX'),
+    ('blister', 'Blister'),
+    ('box', 'Box'),
+    ('cat', 'Catalogs'),
+    ('cc', 'Carrying Case'),
+    ('coll', 'Collectibles'),
+    ('commando', 'Commando'),
+    ('copies', 'Copies'),
+    ('convoy', 'Convoys'),
+    ('custom', 'Customs'),
+    ('disp', 'Displays'),
+    ('docs', 'Documents'),
+    ('early', 'Early'),
+    ('game', 'Games'),
+    ('gfx', 'Grafix'),
+    ('gs', 'Giftsets'),
+    ('gw', 'Giftware'),
+    ('ks', 'Kings'),
+    ('mattel', 'Mattel'),
+    ('moko', 'Moko'),
+    ('mult', 'Multiples'),
+    ('mw', 'Motorways'),
+    ('other', 'Other'),
+    ('orig', 'Originals'),
+    ('packs', 'Packs'),
+    ('prem', 'Premieres'),
+    ('proto', 'Prototypes'),
+    ('ps', 'Play Sets'),
+    ('rb', 'Roadblasters'),
+    ('robotech', 'RoboTech'),
+    ('rt', 'Real Talkin'),
+    ('ry', 'Roadway'),
+    ('sb', 'Sky Busters'),
+    ('supergt', 'SuperGT'),
+    ('tp', 'TwinPacks'),
+    ('tyco', 'Tyco'),
+    ('wd', 'Walt Disney'),
+    ('wr', 'White Rose'),
+    ('zing', 'Zings'),
+]
 
 
 def get_size(fn):
     try:
-        p = useful.pipe_chain(open_input_file(fn), import_file(fn) + [["/usr/local/bin/pamfile"]],
-                              stderr=useful.PIPE, verbose=False)
+        p = useful.sub.pipe_chain(
+            useful.sub.open_input_file(fn), import_file(fn) + [["/usr/local/bin/pamfile"]], verbose=False)
     except IOError:
         raise useful.SimpleError(f'Could not read {fn}', status=404)
-    # print('get_size', p)
+    # useful.msg.write('get_size', p)
     f = p.split()
     try:
         x = int(f[3])
@@ -131,26 +96,23 @@ def img_info(f):
 
 def pipe_convert(src, dst, verbose=False):
     if src == dst:
-        return open_input_file(src).read()
+        return useful.sub.open_input_file(src).read()
     ctypes = import_file(src) + export_file(dst)
-    return useful.pipe_chain(open_input_file(src), ctypes, stderr=open_write_dev_null(), verbose=verbose)
+    return useful.sub.pipe_chain(
+        useful.sub.open_input_file(src), ctypes, stderr=useful.sub.open_write_dev_null(), verbose=verbose)
 
 
 def import_file(fn):
-    # fn = fn[fn.rfind('/') + 1:]
     fex = fn[fn.rfind('.') + 1:]
     if '?' in fex:
         fex = fex[:fex.find('?')]
-    return image_inputter.get(fex, image_inputter['jpg'])
+    return mbdata.ImgType.get_inputter(fex, mbdata.ImgType['jpg'].inputter)
 
 
 def export_file(nfn, ofn=''):
     nfn = nfn[nfn.rfind('/') + 1:]
-    if '.' in nfn:
-        fex = nfn[nfn.rfind('.') + 1:]
-    else:
-        fex = ofn[ofn.rfind('.') + 1:]
-    return image_outputter.get(fex, image_outputter['jpg'])
+    fex = nfn[nfn.rfind('.') + 1:] if '.' in nfn else ofn[ofn.rfind('.') + 1:]
+    return mbdata.ImgType.get_outputter(fex, mbdata.ImgType['jpg'].outputter)
 
 
 def get_palette(img):
@@ -204,23 +166,23 @@ def is_anim(f):
 
 
 def mangler(ofn, ops, nfn):
-    intermediate = useful.pipe_chain(open_input_file(ofn), import_file(ofn) + ops,
-                                     stderr=open_write_dev_null(), verbose=True)
+    intermediate = useful.sub.pipe_chain(useful.sub.open_input_file(ofn), import_file(ofn) + ops,
+                                         stderr=useful.sub.open_write_dev_null(), verbose=True)
     open('/tmp/imgfile', 'wb').write(intermediate)
     if nfn.endswith('.gif'):
         pass
         # pnmcolormap 256 myimage.pnm >/tmp/colormap.pnm
         # pnmremap -mapfile=/tmp/colormap.pnm myimage.pnm >myimage256.pnm
         open('/tmp/colormap.pnm', 'wb').write(
-            useful.pipe_chain(open('/tmp/imgfile', 'rb'), [['/usr/local/bin/pnmcolormap', '256']],
-                              stderr=open_write_dev_null(), verbose=True))
-        intermediate = useful.pipe_chain(
+            useful.sub.pipe_chain(open('/tmp/imgfile', 'rb'), [['/usr/local/bin/pnmcolormap', '256']],
+                                  stderr=useful.sub.open_write_dev_null(), verbose=True))
+        intermediate = useful.sub.pipe_chain(
             open('/tmp/imgfile', 'rb'), [['/usr/local/bin/pnmremap', '-mapfile=/tmp/colormap.pnm']],
-            stderr=open_write_dev_null(), verbose=True)
+            stderr=useful.sub.open_write_dev_null(), verbose=True)
         open('/tmp/imgfile', 'wb').write(intermediate)
         os.remove('/tmp/colormap.pnm')
-    final = useful.pipe_chain(open('/tmp/imgfile', 'rb'), export_file(nfn, ofn),
-                              stderr=open_write_dev_null(), verbose=True)
+    final = useful.sub.pipe_chain(open('/tmp/imgfile', 'rb'), export_file(nfn, ofn),
+                                  stderr=useful.sub.open_write_dev_null(), verbose=True)
     os.remove('/tmp/imgfile')
     return final
 
@@ -271,112 +233,111 @@ def set_shape_sizes(x1, x2, y1, y2, xts, yts, xos, yos):
     xcs = x2 - x1
     ycs = y2 - y1
     ratio = float(xts) / float(yts)
-    useful.write_message("set_shape_sizes", x1, y1, "/", x2, y2, ';', xts, yts, ';', xcs, ycs, ';', xos, yos,
-                         ';', ratio)
+    useful.msg.write("set_shape_sizes", x1, y1, "/", x2, y2, ';', xts, yts, ';', xcs, ycs, ';', xos, yos, ';', ratio)
     if xcs < xts:
         if xos < xts:  # this one doesn't work right
-            useful.write_message("fix x to orig /", nonl=True)
+            useful.msg.write("fix x to orig /", nonl=True)
             x1 = 0
             x2 = xos - 1
         else:
-            useful.write_message("fix x to target /", nonl=True)
+            useful.msg.write("fix x to target /", nonl=True)
             x1 = max(0, x1 - (xts - xcs) // 2)
             x2 = x1 + xts
     if ycs < yts:
         if yos < yts:
-            useful.write_message("fix y to orig /", nonl=True)
+            useful.msg.write("fix y to orig /", nonl=True)
             y1 = 0
             y2 = yos - 1
         else:
-            useful.write_message("fix y to target /", nonl=True)
+            useful.msg.write("fix y to target /", nonl=True)
             y1 = max(0, y1 - (yts - ycs) // 2)
             y2 = y1 + yts
-    useful.write_message("(", x1, y1, "/", x2, y2, ")", nonl=True)
+    useful.msg.write("(", x1, y1, "/", x2, y2, ")", nonl=True)
     xcs = x2 - x1
     ycs = y2 - y1
     # might revisit this, for images that are off center this might not be right
     if xts <= xos and yts <= yos and xcs <= xts and ycs <= yts:
-        useful.write_message("shape expanding x and y")
+        useful.msg.write("shape expanding x and y")
         x1 = x1 - (xts - xcs) // 2
         x2 = x1 + xts
         y1 = y1 - (yts - ycs) // 2
         y2 = y1 + yts
-        useful.write_message("(", x1, y1, ") (", x2, y2, ")", nonl=True)
+        useful.msg.write("(", x1, y1, ") (", x2, y2, ")", nonl=True)
         x1, x2, y1, y2 = normalize(x1, x2, y1, y2, xos, yos)
     elif xcs < int(float(ycs) * ratio):
         # too tall - expand x
-        useful.write_message("shape expanding x", nonl=True)
+        useful.msg.write("shape expanding x", nonl=True)
         nxs = int(float(ycs) * ratio)
         nx1 = x1 - (nxs - xcs) // 2
         nx2 = nx1 + nxs
         if nxs > xos:
-            useful.write_message("off both edges")
+            useful.msg.write("off both edges")
             nx1 = 0
             nx2 = xos
         elif nx1 < 0:
-            useful.write_message("off the left")
+            useful.msg.write("off the left")
             nx2 = nx2 - nx1
             nx1 = 0
         elif nx2 > xos:
-            useful.write_message("off the right")
+            useful.msg.write("off the right")
             nx1 = nx1 - (nx2 - xos)
             nx2 = xos
         else:
             pass
-            useful.write_message("on")
+            useful.msg.write("on")
         x1 = nx1
         x2 = nx2
     elif xcs > int(float(ycs) * ratio):
         # too wide - expand y
-        useful.write_message("shape expanding y", nonl=True)
+        useful.msg.write("shape expanding y", nonl=True)
         nys = int(float(xcs) // ratio)
         ny1 = y1 - (nys - ycs) // 2
         ny2 = ny1 + nys
         if nys > yos:
-            useful.write_message("off both edges")
+            useful.msg.write("off both edges")
             ny1 = 0
             ny2 = yos
         elif ny1 < 0:
-            useful.write_message("off the top")
+            useful.msg.write("off the top")
             ny2 = nys
             ny1 = 0
         elif ny2 > yos:
-            useful.write_message("off the bottom")
+            useful.msg.write("off the bottom")
             # ny1 = ny1 - (ny2 - yos)
             ny1 = yos - nys
             ny2 = yos
         else:
             pass
-            useful.write_message("on")
+            useful.msg.write("on")
         y1 = ny1
         y2 = ny2
     else:
-        useful.write_message("shape as is")
+        useful.msg.write("shape as is")
         # hit the jackpot, Mel!
         pass
-    useful.write_message('set_shape_sizes returned', x1, y1, '/', x2, y2, '->', x2 - x1, y2 - y1)
+    useful.msg.write('set_shape_sizes returned', x1, y1, '/', x2, y2, '->', x2 - x1, y2 - y1)
     return x1, x2, y1, y2
 
 
 def normalize(x1, x2, y1, y2, xm, ym):
-    useful.write_message('normalize', x1, y1, "/", x2, y2, "orig", xm, ym, nonl=True)
+    useful.msg.write('normalize', x1, y1, "/", x2, y2, "orig", xm, ym, nonl=True)
     if x1 < 0:
         x2 = x2 - x1
         x1 = 0
-        useful.write_message("x1", nonl=True)
+        useful.msg.write("x1", nonl=True)
     if y1 < 0:
         y2 = y2 - y1
         y1 = 0
-        useful.write_message("y1", nonl=True)
+        useful.msg.write("y1", nonl=True)
     if x2 >= xm:
         x1 = x1 - (x2 - xm)
         x2 = xm
-        useful.write_message("x2", nonl=True)
+        useful.msg.write("x2", nonl=True)
     if y2 >= ym:
         y1 = y1 - (y2 - ym)
         y2 = ym
-        useful.write_message("y2", nonl=True)
-    useful.write_message('returns', x1, y1, "/", x2, y2)
+        useful.msg.write("y2", nonl=True)
+    useful.msg.write('returns', x1, y1, "/", x2, y2)
     return x1, x2, y1, y2
 
 
@@ -387,67 +348,70 @@ def shaper(pth, nname, bound, target_size, original_size, rf):
     ycs = y2 - y1
     xos, yos = original_size
 
-    useful.write_message('Shape :', pth, ': bounds', x1, y1, x2, y2, 'bound size', xcs, ycs, 'target size', xts, yts)
+    useful.msg.write('Shape :', pth, ': bounds', x1, y1, x2, y2, 'bound size', xcs, ycs, 'target size', xts, yts)
     if xts and yts:
         x1, x2, y1, y2 = set_shape_sizes(x1, x2, y1, y2, xts, yts, xos, yos)
         xcs = x2 - x1
         ycs = y2 - y1
 
         if xcs > xts:
-            useful.write_message("shrinking", nonl=True)
+            useful.msg.write("shrinking", nonl=True)
             xts, yts = fix_axes(rf, xts, yts)
-            ofi = useful.pipe_chain(open_input_file(pth),
-                                    import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + resize(x=xts) +
-                                    export_file(nname, pth),
-                                    stderr=open_write_dev_null(), verbose=True)
+            ofi = useful.sub.pipe_chain(
+                useful.sub.open_input_file(pth),
+                import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + resize(x=xts) + export_file(nname, pth),
+                stderr=useful.sub.open_write_dev_null(), verbose=True)
         elif xcs < xts:
             # dx = xts - xcs
             # dy = yts - ycs
             x1, x2, y1, y2 = normalize(x1, x2, y1, y2, xts, yts)
-            useful.write_message("expanding", x1, x2, y1, y2, nonl=True)
+            useful.msg.write("expanding", x1, x2, y1, y2, nonl=True)
             xts, yts = fix_axes(rf, xts, yts)
-            ofi = useful.pipe_chain(open_input_file(pth),
-                                    import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + export_file(nname, pth),
-                                    stderr=open_write_dev_null(), verbose=True)
+            ofi = useful.sub.pipe_chain(
+                useful.sub.open_input_file(pth),
+                import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + export_file(nname, pth),
+                stderr=useful.sub.open_write_dev_null(), verbose=True)
         elif xos == xts and yos == yts and xos == xcs and yos == ycs:
-            useful.write_message("copying", nonl=True)
-            ofi = open_input_file(pth).read()
+            useful.msg.write("copying", nonl=True)
+            ofi = useful.sub.open_input_file(pth).read()
         else:
-            useful.write_message("cutting", nonl=True)
+            useful.msg.write("cutting", nonl=True)
             xts, yts = fix_axes(rf, xts, yts)
-            ofi = useful.pipe_chain(open_input_file(pth),
-                                    import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + export_file(nname, pth),
-                                    stderr=open_write_dev_null(), verbose=True)
+            ofi = useful.sub.pipe_chain(
+                useful.sub.open_input_file(pth),
+                import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + export_file(nname, pth),
+                stderr=useful.sub.open_write_dev_null(), verbose=True)
 
     else:
 
         if xts < x2 - x1:
-            useful.write_message("trim shrinking x", nonl=True)
+            useful.msg.write("trim shrinking x", nonl=True)
             xts, yts = fix_axes(rf, xts, yts)
-            ofi = useful.pipe_chain(open_input_file(pth),
-                                    import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + resize(x=xts) +
-                                    export_file(nname, pth),
-                                    stderr=open_write_dev_null(), verbose=True)
+            ofi = useful.sub.pipe_chain(
+                useful.sub.open_input_file(pth),
+                import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + resize(x=xts) + export_file(nname, pth),
+                stderr=useful.sub.open_write_dev_null(), verbose=True)
         elif yts < y2 - y1:
-            useful.write_message("trim shrinking y", nonl=True)
+            useful.msg.write("trim shrinking y", nonl=True)
             xts, yts = fix_axes(rf, xts, yts)
-            ofi = useful.pipe_chain(open_input_file(pth),
-                                    import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + resize(y=yts) +
-                                    export_file(nname, pth),
-                                    stderr=open_write_dev_null(), verbose=True)
+            ofi = useful.sub.pipe_chain(
+                useful.sub.open_input_file(pth),
+                import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + resize(y=yts) + export_file(nname, pth),
+                stderr=useful.sub.open_write_dev_null(), verbose=True)
         else:
-            useful.write_message("trim cutting", nonl=True)
+            useful.msg.write("trim cutting", nonl=True)
             xts, yts = fix_axes(rf, xts, yts)
-            ofi = useful.pipe_chain(open_input_file(pth),
-                                    import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + export_file(nname, pth),
-                                    stderr=open_write_dev_null(), verbose=True)
+            ofi = useful.sub.pipe_chain(
+                useful.sub.open_input_file(pth),
+                import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + export_file(nname, pth),
+                stderr=useful.sub.open_write_dev_null(), verbose=True)
 
-    useful.write_message('')
+    useful.msg.write('')
     return ofi
 
 
 def shrinker(pth, nname, bound, maxsize, rf):
-    useful.write_message('shrinker', pth, nname, bound, maxsize)
+    useful.msg.write('shrinker', pth, nname, bound, maxsize)
     x1, y1, x2, y2 = bound
     xcs = x2 - x1
     ycs = y2 - y1
@@ -456,58 +420,51 @@ def shrinker(pth, nname, bound, maxsize, rf):
         xts = xcs
     if not yts:
         yts = ycs
-    useful.write_message(x1, y1, x2, y2, ':', xcs, ycs, ':', xts, yts)
-    useful.write_message(pth)
+    useful.msg.write(x1, y1, x2, y2, ':', xcs, ycs, ':', xts, yts)
+    useful.msg.write(pth)
     if xcs == xts and ycs == yts:
-        useful.write_message("cutting")
+        useful.msg.write("cutting")
         xts, yts = fix_axes(rf, xts, yts)
-        ofi = useful.pipe_chain(open_input_file(pth),
-                                import_file(pth) + cut(x1, y1, x1 + xcs, y1 + ycs) + rot_flip(rf) +
-                                export_file(nname, pth),
-                                stderr=open_write_dev_null(), verbose=True)
+        ofi = useful.sub.pipe_chain(
+            useful.sub.open_input_file(pth),
+            import_file(pth) + cut(x1, y1, x1 + xcs, y1 + ycs) + rot_flip(rf) + export_file(nname, pth),
+            stderr=useful.sub.open_write_dev_null(), verbose=True)
     elif xts // xcs < yts // ycs:
-        useful.write_message("shrinking x")
+        useful.msg.write("shrinking x")
         xts, yts = fix_axes(rf, xts, yts)
-#        ofi = useful.pipe_chain(open_input_file(pth),
-#                                import_file(pth) + cut(x1, y1, x1 + xcs, y1 + ycs) + rot_flip(rf) +
-#                                resize(x=xts) + export_file(nname, pth),
-#                                stderr=open_write_dev_null(), verbose=True)
         ofi = mangler(pth, cut(x1, y1, x1 + xcs, y1 + ycs) + rot_flip(rf) + resize(x=xts), nname)
     else:
-        useful.write_message("shrinking y")
+        useful.msg.write("shrinking y")
         xts, yts = fix_axes(rf, xts, yts)
-#        ofi = useful.pipe_chain(open_input_file(pth),
-#                                import_file(pth) + cut(x1, y1, x1 + xcs, y1 + ycs) + rot_flip(rf) +
-#                                resize(y=yts) + export_file(nname, pth),
-#                                stderr=open_write_dev_null(), verbose=True)
         ofi = mangler(pth, cut(x1, y1, x1 + xcs, y1 + ycs) + rot_flip(rf) + resize(y=yts), nname)
     return ofi
 
 
 def cropper(pth, nname, bound, rf):
     x1, y1, x2, y2 = bound
-    useful.write_message('crop', x1, y1, x2, y2, ':', x2 - x1, y2 - y1, ':', rf)
-    useful.write_message(pth, '=>', nname)
-    ofi = useful.pipe_chain(open_input_file(pth),
-                            import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + export_file(nname, pth),
-                            stderr=open_write_dev_null(), verbose=True)
+    useful.msg.write('crop', x1, y1, x2, y2, ':', x2 - x1, y2 - y1, ':', rf)
+    useful.msg.write(pth, '=>', nname)
+    ofi = useful.sub.pipe_chain(
+        useful.sub.open_input_file(pth),
+        import_file(pth) + cut(x1, y1, x2, y2) + rot_flip(rf) + export_file(nname, pth),
+        stderr=useful.sub.open_write_dev_null(), verbose=True)
     return ofi
 
 
 def resizer(pth, nname, x=None, y=None):
     if not x and not y:
         return None  # why did you wake me?
-    useful.write_message('resize', x, y)
-    useful.write_message(pth, '=>', nname)
-    ofi = useful.pipe_chain(open_input_file(pth),
-                            import_file(pth) + resize(x, y) + export_file(nname, pth),
-                            stderr=open_write_dev_null(), verbose=True)
+    useful.msg.write('resize', x, y)
+    useful.msg.write(pth, '=>', nname)
+    ofi = useful.sub.pipe_chain(
+        useful.sub.open_input_file(pth), import_file(pth) + resize(x, y) + export_file(nname, pth),
+        stderr=useful.sub.open_write_dev_null(), verbose=True)
     return ofi
 
 
 # PIL based
 def wiper(pth, bound, original_size, wipev, wipeh):
-    useful.write_message('wiper', pth, bound, original_size, wipev, wipeh)
+    useful.msg.write('wiper', pth, bound, original_size, wipev, wipeh)
     img = Image.open(pth)
     img = img.convert('RGB')
     xos, yos = original_size
@@ -569,7 +526,7 @@ def wiper(pth, bound, original_size, wipev, wipeh):
 
 # PIL based
 def padder(pth, target_size):
-    useful.write_message('padder', pth, target_size)
+    useful.msg.write('padder', pth, target_size)
     img = Image.open(pth)
     img = img.convert('RGB')
 
@@ -579,7 +536,7 @@ def padder(pth, target_size):
     if img.size == (xts, yts):
         return img
     if xos > xts or yos > yts:
-        useful.write_message("original larger than new", nonl=True)
+        useful.msg.write("original larger than new", nonl=True)
         return img
     img = img.convert('RGB')
 
@@ -622,24 +579,24 @@ def create_icon(pif, mod_id, name=None, title='mb2', isizex=100, isizey=100):
         model = pif.dbh.fetch_casting(mod_id)
         model = pif.dbh.make_man_item(model)
         name = model.iconname
-    logo = f'.{config.IMG_DIR_ART}/mb2.gif'
-    print(' ', mod_id, '|'.join(name))
+    logo = f'{config.ImgDir.ART.rel}/mb2.gif'
+    useful.msg.write(' ', mod_id, '|'.join(name))
 
-    in_path = os.path.join(f'.{config.IMG_DIR_MAN}', f's_{mod_id.lower()}.jpg')
-    icon_file = os.path.join(f'.{config.IMG_DIR_MAN_ICON}', f'i_{mod_id}.gif')
+    in_path = os.path.join(f'{config.ImgDir.MAN.rel}', f's_{mod_id.lower()}.jpg')
+    icon_file = os.path.join(f'{config.ImgDir.MAN_ICON.rel}', f'i_{mod_id}.gif')
     if image := iconner(in_path, name, logo=logo, isizex=100, isizey=100):
-        print('writing icon', icon_file)
+        useful.msg.write('writing icon', icon_file)
         open(icon_file, 'wb').write(image)
 
 
 def iconner(in_path, name, logo=None, isizex=100, isizey=100):
     if not os.path.exists(in_path):
-        useful.write_message('no original file', in_path, nonl=True)
+        useful.msg.write('no original file', in_path, nonl=True)
         return
 
     thumb = Image.open(in_path)
     if thumb.size[1] != 120:
-        useful.write_message('bad original size', thumb.size, nonl=True)
+        useful.msg.write('bad original size', thumb.size, nonl=True)
         return
     thumb = thumb.resize((isizex, isizex * thumb.size[1] // thumb.size[0]), Image.NEAREST)
     banner = Image.open(logo)
@@ -672,7 +629,7 @@ def iconner(in_path, name, logo=None, isizex=100, isizey=100):
 
 def stitcher(ofn, fa, is_horiz, minx, miny, limit_x, limit_y, verbose=False):
     if is_horiz:
-        useful.write_message('horizontal', nonl=True)
+        useful.msg.write('horizontal', nonl=True)
 
         if limit_y:
             miny = min(miny, limit_y)
@@ -681,7 +638,7 @@ def stitcher(ofn, fa, is_horiz, minx, miny, limit_x, limit_y, verbose=False):
         cat = ['pnmcat', '-lr']
 
     else:
-        useful.write_message('vertical', nonl=True)
+        useful.msg.write('vertical', nonl=True)
 
         if limit_x:
             minx = min(minx, limit_x)
@@ -691,17 +648,18 @@ def stitcher(ofn, fa, is_horiz, minx, miny, limit_x, limit_y, verbose=False):
 
     for f in fa:
         pipes = import_file(f[0]) + cut(f[3], f[4], f[5], f[6]) + resize(x=resize_x, y=resize_y)
-        outf = useful.pipe_chain(open_input_file(f[0]), pipes, verbose=verbose,
-                                 stderr=open_write_dev_null())
+        outf = useful.sub.pipe_chain(
+            useful.sub.open_input_file(f[0]), pipes, verbose=verbose, stderr=useful.sub.open_write_dev_null())
         if verbose:
-            useful.write_message(f'> {f[0]}.pnm')
+            useful.msg.write(f'> {f[0]}.pnm')
         open(f'{f[0]}.pnm', 'wb').write(outf)
         cat.append(f'{f[0]}.pnm')
-    outf = useful.pipe_chain(open_input_file('/dev/null'), [cat] + export_file(ofn), verbose=verbose,
-                             stderr=open_write_dev_null())
+    outf = useful.sub.pipe_chain(
+        useful.sub.open_input_file('/dev/null'), [cat] + export_file(ofn), verbose=verbose,
+        stderr=useful.sub.open_write_dev_null())
 
     if verbose:
-        useful.write_message('>', ofn)
+        useful.msg.write('>', ofn)
     open(ofn, 'wb').write(outf)
 
     if not verbose:
@@ -799,10 +757,10 @@ class Drawer(object):
                 self.img = Image.new("RGB", (self.sx, self.sy), self.col)
                 self.drw = ImageDraw.Draw(self.img)
             elif cmd in self.__class__.__dict__:
-                # print('+', cmd, arg, file=sys.stderr)
+                # useful.msg.write('+', cmd, arg, file=sys.stderr)
                 self.__class__.__dict__[cmd](self, arg)
             else:
-                pass  # print('?', cmd, args, file=sys.stderr)
+                pass  # useful.msg.write('?', cmd, args, file=sys.stderr)
 
     def save(self, ofn):
         if ofn:
@@ -858,10 +816,8 @@ class ActionForm(object):
         self.selcat = form.get_exists('selcat')
         self.dest = form.get_str('moveto')
         if not self.dest:
-            if self.tdir.startswith('lib'):
-                self.dest = './' + self.tdir.replace('lib', 'pic')
-            elif self.tdir.startswith('./lib'):
-                self.dest = self.tdir.replace('lib', 'pic')
+            if self.tdir.startswith('lib') or self.tdir.startswith('./lib'):
+                self.dest = mbdata.pic_dir(self.tdir)
         self.rename = form.get_exists('rename')
         self.lib = form.get_bool('lib')
         self.mvbin = form.get_bool('mvbin')
@@ -883,11 +839,10 @@ class ActionForm(object):
         # self.sx = self.sy = 0
         # if os.path.exists(self.tdir + '/' + fn):
         #     x, y = get_size(self.tdir + '/' + fn)
-        #     print((x, y))
-        #     for (szname, szxy) in zip(mbdata.image_size_types, mbdata.image_size_sizes):
-        #         if x <= szxy[0]:
+        #     useful.msg.write((x, y))
+        #     for sz in mbdata.ImgSiz:
+        #         if x <= sz.size_x:
         #             break
-        return self
 
     def action(self, pif, tdir=None, fn=None):
         log_action = False
@@ -899,55 +854,56 @@ class ActionForm(object):
         from_path = os.path.join(tdir, fn)
         to_dir = to_name = ''
         if self.delete:
-            useful.file_delete(from_path)
+            useful.fil.delete(from_path)
+            ret['fn'] = ''
         elif self.trash:
-            useful.file_mover(from_path, os.path.join('.' + config.TRASH_DIR, from_path[from_path.rfind('/') + 1:]),
-                              mv=True, inc=True, trash=False)
+            useful.fil.trash(*from_path.rsplit('/', 1), silent=False)
+            ret['fn'] = ''
         elif self.archive:
-            useful.file_mover(from_path, os.path.join(tdir, 'archive', fn), mv=True)
+            useful.fil.mover(from_path, os.path.join(tdir, 'archive', fn), mv=True)
             ret['fn'] = ''
         elif self.spam:
             path = '../spam' if os.path.exists(os.path.join(tdir, '..', 'spam')) else 'spam'
-            useful.file_mover(from_path, os.path.join(tdir, path, fn), mv=True)
+            useful.fil.mover(from_path, os.path.join(tdir, path, fn), mv=True)
             ret['fn'] = ''
         elif self.fixed:
-            useful.file_mover(from_path, os.path.join(tdir, 'fixed', fn), mv=True)
+            useful.fil.mover(from_path, os.path.join(tdir, 'fixed', fn), mv=True)
             ret['fn'] = ''
         elif self.rename:
             if not self.nname:
-                useful.warn('What? (rename, no name)')
+                useful.msg.warn('What? (rename, no name)')
             else:
                 to_dir = tdir
                 to_name = self.nname
         elif self.lib:
             if not self.man:
-                useful.warn('What? (lib, no man)')
-            elif not os.path.exists(useful.relpath('.' + config.LIB_MAN_DIR, self.man)):
+                useful.msg.warn('What? (lib, no man)')
+            elif not os.path.exists(useful.fil.relpath(config.LibDir.MAN.rel, self.man)):
                 # man2 = pif.dbh.fetch_alias(self.man)
                 # if not man2:
-                useful.warn('bad destination')
+                useful.msg.warn('bad destination')
                 # else:
-                #     useful.file_mover(from_path, os.path.join('.' + config.LIB_MAN_DIR, man2['ref_id'].lower(), fn),
+                #     useful.fil.mover(from_path, os.path.join(config.LibDir.MAN.rel, man2['ref_id'].lower(), fn),
                 #                       mv=self.mv, ov=self.ov)
             else:
-                to_dir = useful.relpath('.' + config.LIB_MAN_DIR, self.man)
+                to_dir = useful.fil.relpath(config.LibDir.MAN.rel, self.man)
                 to_name = self.nname
         elif self.mvbin:
             if not os.path.exists(os.path.join('lib', self.cat)):
-                useful.warn('bad destination')
+                useful.msg.warn('bad destination')
             else:
                 to_dir = os.path.join('lib', self.cat)
                 to_name = self.nname
         elif self.selcat:
             if not (self.man or self.nname) or not self.dest:
-                useful.warn('What? (selcat, no name or dest)')
+                useful.msg.warn('What? (selcat, no name or dest)')
             else:
                 ddir = self.dest
                 dnam = self.man if self.man else self.nname
                 if self.pref:
                     dnam = self.pref + '_' + dnam
                     if self.ptype == 't':
-                        ddir = '.' + config.IMG_DIR_ADD
+                        ddir = config.ImgDir.ADD.rel
                         if self.suff:
                             dnam += '-' + self.suff
                 if dnam:
@@ -958,12 +914,12 @@ class ActionForm(object):
             # inc = self.inc
             if not self.man:
                 # self.man = tdir[tdir.rfind('/') + 1:]
-                useful.warn('Huh? (select, no man)')
+                useful.msg.warn('Huh? (select, no man)')
             else:
-                ddir = '.' + config.IMG_DIR_MAN
+                ddir = config.ImgDir.MAN.rel
                 dnam = self.man
                 if self.var:
-                    ddir = '.' + config.IMG_DIR_VAR
+                    ddir = config.ImgDir.VAR.rel
                     dnam = dnam + '-' + self.var
                     if self.pref:
                         dnam = self.pref + '_' + dnam
@@ -971,12 +927,12 @@ class ActionForm(object):
                     if self.pref != 'n':
                         dnam = self.pref + '_' + dnam
                     if self.ptype == 't':
-                        ddir = '.' + config.IMG_DIR_ADD
+                        ddir = config.ImgDir.ADD.rel
                         if self.suff:
                             dnam += '-' + self.suff
                         self.inc = True
                 else:
-                    useful.warn("What? (select, no var or pref)")
+                    useful.msg.warn("What? (select, no var or pref)")
                     dnam = ''
                 if dnam:
                     to_name = dnam.lower() + '.jpg'
@@ -988,9 +944,9 @@ class ActionForm(object):
             cred = pif.form.get_str('credit')
             if cred:
                 photog = pif.dbh.fetch_photographer(cred)
-                if not photog or not photog['flags'] & config.FLAG_PHOTOGRAPHER_PRIVATE:
+                if not photog or not photog['flags'] & config.Flag.PHOTOGRAPHER_PRIVATE:
                     cred = ''
-            useful.file_mover(from_path, os.path.join(to_dir, to_name), mv=self.mv, ov=self.ov, inc=self.inc)
+            useful.fil.mover(from_path, os.path.join(to_dir, to_name), mv=self.mv, ov=self.ov, inc=self.inc)
             ret['fn'] = to_name
             ret['dir'] = to_dir
             if log_action and self.tumblr:
@@ -1008,62 +964,58 @@ class ActionForm(object):
         return ret
 
     def picture_prefixes(self):
-        return ([('n', 'no prefix')] +
-                [('s' + x[0], x[1]) for x in zip(mbdata.image_size_types, mbdata.image_size_names)] +
-                [('t' + x[0], x[1]) for x in zip(mbdata.image_adds_types, mbdata.image_adds_names)])
+        return [('n', 'no prefix')] + mbdata.ImgSiz.select('s') + mbdata.ImgAdd.select('t')
 
-    sel_moveto = [('.' + x, mbdata.img_dir_name.get(x, x),) for x in movetos]
+    sel_moveto = [(config.ImgDir[x].rel, config.ImgDir[x].text) for x in movetos]
 
     def write(self, pif, fn):
-        # root, ext = useful.root_ext(fn.strip())
-        # print(f'<a href="?d={self.tdir}">{self.tdir}</a> / ')
-        # print(f'<a href="/{self.tdir}/{fn}">{fn}</a>')
-        # print('<hr>')
-        # print('<self action="upload.cgi">')
+        # root, ext = useful.fil.root_ext(fn.strip())
+        # useful.msg.write(f'<a href="?d={self.tdir}">{self.tdir}</a> / ')
+        # useful.msg.write(f'<a href="/{self.tdir}/{fn}">{fn}</a>')
+        # useful.msg.write('<hr>')
+        # useful.msg.write('<form action="/upload/">')
 
         szname = ''
         x = y = 0
         if os.path.exists(self.tdir + '/' + fn):
             x, y = get_size(self.tdir + '/' + fn)
-            print((x, y))
-            for (szname, szxy) in zip(mbdata.image_size_types, mbdata.image_size_sizes):
-                if x <= szxy[0]:
+            useful.msg.write((x, y))
+            for sz in mbdata.ImgSiz:
+                if x <= sz.size_x:
                     break
-        self.pref = 's' + szname
-        print('<input type=hidden name="act" value="1">')
-        print(f'<input type=hidden name="d" value="{self.tdir}">')
-        print(f'<input type=hidden name="fi" value="{fn}">')
-        print(f'<a href="/cgi-bin/imawidget.cgi?d={self.tdir}&f={fn}&v={self.var}&cy={self.cycle}">' +
-              pif.form.put_text_button('edit') + '</a>')
-        print(pif.form.put_button_input('delete'))
-        print(pif.form.put_button_input('trash'))
-        print(pif.ren.format_button_link('stitch', f'stitch.cgi?fn_0={self.tdir}/{fn}&submit=1&q=&fc=1'))
-        print(f'New name: <input type="text" size="32" name="newname" value="{fn}">')
-        print(pif.form.put_button_input('rename'))
-        print(pif.form.put_radio('cpmv', [('c', 'copy'), ('m', 'move')], self.cpmv))
+        stitch_link = useful.fmt.button("stitch", '/stitch/',
+                                        args={'fn_0': f'{self.tdir}/{fn}', 'submit': 1, 'q': '', 'fc': 1})
+        self.pref = f's{szname}'
+        ostr = (
+            f'{pif.form.put_hidden_input(act=1, d=self.tdir, fi=fn)}\n'
+            f'{pif.form.put_button_input("delete")}\n'
+            f'{pif.form.put_button_input("trash")}\n'
+            f'{stitch_link}\n'
+            f'New name: {pif.form.put_text_input("newname", 32, value=fn)}\n'
+            f'{pif.form.put_button_input("rename")}\n'
+            f'{pif.form.put_radio("cpmv", [("c", "copy"), ("m", "move")], self.cpmv)}\n'
+        )
         if pif.is_allowed('m'):  # pragma: no cover
-            if self.ov:
-                print('<input type=checkbox name="ov" value="1" checked>')
-            else:
-                print('<input type=checkbox name="ov" value="1">')
-            print('overwrite<br>')
-            print(f'Man: <input type="text" size="12" name="man" value="{self.man}">')
-            print(pif.form.put_button_up_down('man'))
-            print(pif.form.put_button_input('move to library', 'lib'))
-            print('Category:', pif.form.put_select('cat', mbdata.img_sel_cat, self.cat))
-            print(pif.form.put_button_input('move to bin', 'mvbin'))
-            print(pif.form.put_checkbox("cy", [("1", "cycle")], checked=[str(int(self.cycle))]))
-            print(pif.form.put_checkbox("tu", [("1", "tumblr")], checked=[str(int(self.tumblr))]))
-            print('<input type=checkbox name="inc" value="1"> increment name')
-            print(f'<br>Variation: <input type="text" size="5" name="newvar" value="{self.var}">')
-            print('Prefix:', pif.form.put_select('pref', self.picture_prefixes(), self.pref, blank=''))
-            print(f'Suffix: <input type="text" size="5" name="suff" value="{self.suff}">')
-            print(pif.form.put_button_input('select to casting', 'select'))
-            print('Move to:', pif.form.put_select('moveto', self.sel_moveto, self.dest, blank=''))
-            print(pif.form.put_button_input('select to category', 'selcat'))
-            print('<br>')
+            ostr += (
+                f'{pif.form.put_checkbox("ov", [("1", "ov")], checked=['1' if self.ov else ''])} overwrite<br>\n'
+                f'Man: {pif.form.put_text_input("man", 12, value=self.man)}\n'
+                f'{pif.form.put_button_up_down('man')}\n'
+                f'{pif.form.put_button_input('move to library', 'lib')}\n'
+                f'Category: {pif.form.put_select('cat', img_sel_cat, self.cat)}\n'
+                f'{pif.form.put_button_input('move to bin', 'mvbin')}\n'
+                f'{pif.form.put_checkbox("cy", [("1", "cycle")], checked=[str(int(self.cycle))])}\n'
+                f'{pif.form.put_checkbox("tu", [("1", "tumblr")], checked=[str(int(self.tumblr))])}\n'
+                f'{pif.form.put_checkbox("inc", [("1", "increment name")], checked='1')}\n<br>'
+                f'Variation: {pif.form.put_text_input("newvar", 5, value=self.var)}\n'
+                f'Prefix: {pif.form.put_select("pref", self.picture_prefixes(), self.pref, blank="")}\n'
+                f'Suffix: {pif.form.put_text_input("suff", 5, value=self.suff)}\n'
+                f'{pif.form.put_button_input('select to casting', 'select')}\n'
+                f'Move to: {pif.form.put_select('moveto', self.sel_moveto, self.dest, blank='')}\n'
+                f'{pif.form.put_button_input('select to category', 'selcat')}\n'
+                f'{pif.form.put_button_input("keep")}\n'
+                '<br>\n')
 
-        return x, y
+        return x, y, ostr
 
 
 def get_dir(tdir, name_has='', reverse=False):
@@ -1074,7 +1026,7 @@ def get_dir(tdir, name_has='', reverse=False):
     for f in sorted(os.listdir(tdir), reverse=reverse):
         if name_has and name_has not in f:
             continue
-        root, ext = useful.root_ext(f)
+        root, ext = useful.fil.root_ext(f)
         if os.path.exists(tdir + '/' + f):
             if f[-1] == '~' or f == '.crcs' or f[-4:] == '.pyc':
                 continue
@@ -1086,7 +1038,7 @@ def get_dir(tdir, name_has='', reverse=False):
                 files['dat'].append(f)
             elif ext == 'log':
                 files['log'].append(f)
-            elif ext in image_inputter:
+            elif mbdata.ImgType.has(ext):
                 files['graf'].append(f)
             elif stat.S_IMODE(perms) & stat.S_IXUSR or ext in ['html', 'php']:
                 files['exe'].append(f)
@@ -1096,38 +1048,13 @@ def get_dir(tdir, name_has='', reverse=False):
 
 
 def format_image_star(pif, image_path, image_file, pic_id='', halfstar=False, target_x=400, target_y=0):
-    if pic_id is None:
-        return pif.ren.fmt_star('white')
-    if not os.path.exists(os.path.join(image_path, image_file)):
-        if pic_id:
-            return pif.ren.fmt_star('yellow', half=halfstar)
-        return pif.ren.fmt_star('black', hollow=True)
-    try:
-        img = Image.open(os.path.join(image_path, image_file))
-    except Exception:
-        return pif.ren.fmt_star('yellow', half=halfstar)
-    ix, iy = img.size
-    if target_x:
-        if ix < target_x // 2:
-            return pif.ren.fmt_star('red', half=halfstar)
-        if ix < target_x:
-            return pif.ren.fmt_star('green', half=halfstar)
-        if ix > target_x:
-            return pif.ren.fmt_star('blue', half=halfstar)
-    else:
-        if iy < target_y // 2:
-            return pif.ren.fmt_star('red', half=halfstar)
-        if iy < target_y:
-            return pif.ren.fmt_star('green', half=halfstar)
-        if iy > target_y:
-            return pif.ren.fmt_star('blue', half=halfstar)
-    return pif.ren.fmt_star('black', half=halfstar)
+    return useful.sym.image_star(os.path.join(image_path, image_file), pic_id, halfstar, target_x, target_y)
 
 
 def read_presets(pdir):
     if os.path.exists(os.path.join(pdir, '.ima')):
         presets = eval(open(os.path.join(pdir, '.ima')).read())
-        print('read_presets:', presets, '<br>')
+        useful.msg.write('read_presets:', presets, '<br>')
         presets['save'] = [1]
         return presets
     return dict()
@@ -1135,7 +1062,7 @@ def read_presets(pdir):
 
 def write_presets(pdir, presets, force=False):
     if force or os.path.exists(os.path.join(pdir, '.ima')):
-        print('write_presets:', presets, '<br>')
+        useful.msg.write('write_presets:', presets, '<br>')
         open(os.path.join(pdir, '.ima'), 'w').write(str(presets))
 
 
@@ -1147,37 +1074,41 @@ def update_presets(pdir, values):
 
 
 def promote_picture(pif, mod_id, var_id):
+    pif.restrict('a')
     photo_id = f'{mod_id.lower()}-{var_id.lower()}'
-    credit = pif.dbh.fetch_photo_credit(f'.{config.IMG_DIR_VAR}', f'{photo_id}.*')
+    credit = pif.dbh.fetch_photo_credit(f'{config.ImgDir.VAR.rel}', f'{photo_id}.*')
     pif.ren.message('promoting picture for', mod_id, 'var', var_id, 'to',
                     credit['photographer.id'] if credit else 'uncredited')
-    for pic in glob.glob(f'.{config.IMG_DIR_VAR}/?_{photo_id}.*'):
+    for pic in glob.glob(f'{config.ImgDir.VAR.rel}/?_{photo_id}.*'):
         ofn = pic[pic.rfind('/') + 1:]
         nfn = ofn[:ofn.find('-')] + ofn[ofn.find('.'):]
-        useful.file_copy(pic, f'.{config.IMG_DIR_MAN}/{nfn}')
+        useful.fil.mover(pic, f'{config.ImgDir.MAN.rel}/{nfn}', ov=True)
     # transfer credit
     if credit:
         pif.ren.message('Credit added: ', pif.dbh.write_photo_credit(credit['photographer.id'],
-                        config.IMG_DIR_MAN[1:], mod_id))
+                        config.ImgDir.MAN.rel, mod_id))
 
     model = pif.dbh.fetch_casting(mod_id)
     model = pif.dbh.make_man_item(model)
     pif.ren.message('Icon:', mod_id, '|'.join(model.iconname))
     create_icon(pif, mod_id)
+    return pif.ren.format_template("blank.html", content='complete')
 
 
 def demote_picture(pif, mod_id, var_id):
-    credit = pif.dbh.fetch_photo_credit('.' + config.IMG_DIR_MAN, mod_id.lower() + '.*')
+    pif.restrict('a')
+    credit = pif.dbh.fetch_photo_credit(config.ImgDir.MAN.rel, mod_id.lower() + '.*')
     pif.ren.message('demoting picture for', mod_id, 'var', var_id, 'to',
                     credit['photographer.id'] if credit else 'uncredited')
-    for pic in glob.glob(f'.{config.IMG_DIR_MAN}/?_{mod_id.lower()}.*'):
+    for pic in glob.glob(f'{config.ImgDir.MAN.rel}/?_{mod_id.lower()}.*'):
         ofn = pic[pic.rfind('/') + 1:]
         nfn = ofn[:ofn.rfind('.')] + '-' + var_id.lower() + pic[pic.rfind('.'):]
-        useful.file_copy(pic, '.' + config.IMG_DIR_VAR + '/' + nfn)
+        useful.fil.mover(pic, f'{config.ImgDir.VAR.rel}/{nfn}', ov=True)
     # transfer credit
     if credit:
         pif.ren.message('Credit added: ', pif.dbh.write_photo_credit(credit['photographer.id'],
-                        config.IMG_DIR_VAR[1:], f'{mod_id.lower()}-{var_id.lower()}.*'))
+                        config.ImgDir.VAR.rel, f'{mod_id.lower()}-{var_id.lower()}.*'))
+    return ''
 
 
 def simple_save(ofi, opth):
@@ -1224,10 +1155,9 @@ def get_tilley_file(pif):
 
 def webp_to_png(pth, fn):
     nfn = fn[:fn.rfind('.')] + '.png'
-    ofi = useful.pipe_chain(None,
-                            [['/usr/local/bin/dwebp', pth + '/' + fn, '-o', '-']],
-                            stderr=open_write_dev_null(), verbose=True)
-    # print('WTP', pth + '/' + fn, pth + '/' + nfn)
+    ofi = useful.sub.pipe_chain(
+        None, [['/usr/local/bin/dwebp', pth + '/' + fn, '-o', '-']], stderr=useful.sub.open_write_dev_null(), verbose=True)
+    # useful.msg.write('WTP', pth + '/' + fn, pth + '/' + nfn)
     open(pth + '/' + nfn, 'wb').write(ofi)
     os.unlink(pth + '/' + fn)
     return nfn

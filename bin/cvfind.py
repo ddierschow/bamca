@@ -7,9 +7,9 @@ import useful
 
 # ---- the searcher object ----------------------
 
-vfields = {'description': 'text_description', 'base': 'text_base', 'body': 'text_body', 'interior': 'text_interior',
-           'wheels': 'text_wheels', 'windows': 'text_windows', 'with': 'text_with', 'text': 'text_text',
-           'vid': 'var', 'category': 'category', 'date': 'date', 'area': 'area', 'note': 'note'}
+varfields = {'description': 'text_description', 'base': 'text_base', 'body': 'text_body', 'interior': 'text_interior',
+             'wheels': 'text_wheels', 'windows': 'text_windows', 'with': 'text_with', 'text': 'text_text',
+             'vid': 'var', 'category': 'category', 'date': 'date', 'area': 'area', 'note': 'note'}
 vsfields = {'description': 'text_description', 'base': 'text_base', 'body': 'text_body', 'interior': 'text_interior',
             'wheels': 'text_wheels', 'windows': 'text_windows', 'with': 'text_with', 'text': 'text_text',
             'vid': 'text_var'}
@@ -34,9 +34,9 @@ man_sections = ['manno', 'manunf']
 
 
 def read_super_search_form(form, withaliases=False, madeonly=False):
-    plant = form.get_str('plant', '')  # plant_rd thinks '' is 'unset' so...
-    varsq = {vfields[x]: form.search(x) for x in vfields}
-    varsq['manufacture'] = mbdata.plant_rd.get(plant, '') if plant else ''
+    plant = form.get_str('plant', '')
+    varsq = {varfields[x]: form.search(x) for x in varfields}
+    varsq['manufacture'] = mbdata.Plant.get(plant, '') if plant else ''
     return dict(
         list_type=form.get_str('ltype'),
         sort_type=form.get_str('stype'),
@@ -74,7 +74,7 @@ class Searcher(object):
         self.list_type = args.get('list_type') or 'c'
         self.sort_type = args.get('sort_type') or 'i'
         self.pic_type = args.get('pic_type') or 's'
-        self.columns = 800 // mbdata.imagesizes[self.pic_type][0]
+        self.columns = 800 // mbdata.ImgSiz(self.pic_type).size_x
         self.start = args.get('start')
 
         # casting section
@@ -116,8 +116,8 @@ class Searcher(object):
         # set up for our queries
         self.mdict = {}
         self.sdict = {}
-        slist = pif.dbh.fetch_sections({'id': useful.clean_id(self.section)} if self.section else
-                                       {'page_id': 'manno'})  # all
+        slist = (pif.dbh.fetch_sections(section_id=useful.clean_id(self.section)) if self.section else
+                 pif.dbh.fetch_sections(page_id='manno'))  # all
         if not slist:
             raise useful.SimpleError(f'Requested section not found: {self.section}', status=404)
         for section in slist:
@@ -130,7 +130,7 @@ class Searcher(object):
         # get makes
         if self.make_type:
             make_q = pif.dbh.depref('vehicle_make', pif.dbh.fetch_vehicle_makes(
-                where='' if pif.is_allowed('a') else f'not (flags & {config.FLAG_ITEM_HIDDEN})'))
+                where='' if pif.is_allowed('a') else f'not (flags & {config.Flag.ITEM_HIDDEN})'))
             self.makelist = [(x['id'], x['name']) for x in make_q]
             if self.make_type == 'makename':
                 self.makes = set([x[0] for x in self.makelist if x[1].lower().startswith(self.make_name.lower())])
@@ -235,13 +235,13 @@ class Searcher(object):
     def add_casting_item(self, pif, man_id, manitem):
         manitem.makes = ((set([manitem.make]) if manitem.make else set()) | self.cmakes.get(manitem.id, set()) or
                          set(['unk']))
-        manitem.type_desc = mbdata.text_types(manitem.vehicle_type)
+        # manitem.type_desc = mbdata.VehicleType.text_types(manitem.vehicle_type)
         manitem.vars = []
         manitem.variations = []
         if man_id not in self.mdict and self.is_casting_shown(manitem):
             # add makes
             if self.is_var_search:
-                manitem.link = 'vars.cgi?' + self.make_var_search_criteria(pif, manitem)
+                manitem.link = f'/id/{manitem.id}/vars/?' + self.make_var_search_criteria(pif, manitem)
             self.sdict[manitem.section_id]['model_ids'].append(man_id)
             self.mdict[man_id] = manitem
             self.cascount += 1
@@ -271,20 +271,20 @@ class Searcher(object):
             (not self.makes or (mod.makes & self.makes)) and
             (not self.mod_type or mod.model_type == self.mod_type) and
             (self.check_model_number(mod.id)) and
-            (mbdata.type_check(self.vehtypes['n'], self.vehtypes['y'], mod.vehicle_type)) and
+            (mbdata.VehicleType.check(self.vehtypes, mod.vehicle_type)) and
             (not self.madeonly or mod.made))
 
     def make_var_search_criteria(self, pif, mod):  # query for clicking on cas with varsq
-        qf = '&'.join(['{}={}'.format(v, pif.form.get_str(k)) for k, v in vsfields.items()])
+        qf = '&'.join([f'{v}={pif.form.get_str(k)}' for k, v in vsfields.items()])
         if self.varsq['manufacture']:
             qf += f'&manufacture={self.varsq["manufacture"]}'
         for code in pif.form.get_list('codes'):
             qf += f'&c{code}={code}'
-        qf += '&hc=1&ci=1&pic0=1&pic1=1&mod'  # reasons
+        qf += '&hc=1&ci=1&pic0=1&pic1=1'  # reasons
         return qf
 
     def make_search_criteria(self, pif):   # query for prev/next pages
-        qf = pif.form.reformat(vfields, blanks=False)
+        qf = pif.form.reformat(varfields, blanks=False)
         qf += '&' + pif.form.reformat([
             'ltype', 'stype', 'section', 'range', 'cid', 'cname', 'idst', 'idend', 'make', 'makename', 'plant'],
             blanks=False)

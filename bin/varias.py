@@ -18,11 +18,15 @@ import render
 import useful
 
 
+# var id patterns: aad add adda addaa dd dda ddaa ddaaa ddd ddda dddaa
+
+# Welcome to the train wreck.  We're very happy here.
+
 id_attributes = ['mod_id', 'var', 'picture_id', 'imported_var', 'imported_from', 'references', '_repic', '_credit']
 note_attributes = ['area', 'date', 'note', 'category']
 internal_desc_attributes = ['description', 'base', 'body', 'deco', 'interior', 'wheels', 'windows']
 desc_attributes = ['description', 'base', 'body', 'interior', 'wheels', 'windows', 'with', 'text']
-text_attributes = ['text_var'] + ['text_' + x for x in desc_attributes]
+text_attributes = ['text_var'] + [f'text_{x}' for x in desc_attributes]
 hidden_attributes = id_attributes + ['imported', 'flags', 'variation_type', 'logo_type', 'deco_type']
 detail_attributes = ['base', 'body', 'deco', 'deco_type', 'interior', 'wheels', 'windows']
 base_attributes = ['additional_text', 'base_name', 'base_number', 'base_scale', 'tool_id', 'company_name', 'copyright',
@@ -46,51 +50,47 @@ detail_columns = ['ID', 'Description', 'Ty', 'Cat', 'Date', 'Ver', 'Im', 'Or', '
 def single_variation_left_bar_icons(pif, manitem, varitem, categories):
     icon_add = {'suffix': 'gif', 'also': {'class': 'centered'}, 'tail': '<p>', 'nopad': True}
     return [
-        pif.ren.format_image_optional(manitem.id, pdir=config.IMG_DIR_MAN_ICON, prefix='i_', **icon_add)] + [
-        pif.ren.format_image_optional(mbdata.model_icons.get(x), pdir=config.IMG_DIR_ICON, **icon_add)
+        pif.ren.img.format_optional(manitem.id, pdir=config.ImgDir.MAN_ICON.top, prefix='i_', **icon_add)] + [
+        pif.ren.img.format_optional(mbdata.VehicleType.get_icon(x), pdir=config.ImgDir.ICON.top, **icon_add)
             for x in manitem.vehicle_type] + [
-        pif.ren.format_image_optional(manitem.id, pdir=config.IMG_DIR_MAN_ICON, prefix='b_', **icon_add)] + [
-        pif.ren.format_image_optional(categories[x]['image'], pdir=config.IMG_DIR_ICON, **icon_add)
+        pif.ren.img.format_optional(manitem.id, pdir=config.ImgDir.MAN_ICON.top, prefix='b_', **icon_add)] + [
+        pif.ren.img.format_optional(categories[x]['image'], pdir=config.ImgDir.ICON.top, **icon_add)
             for x in varitem._catlist if categories[x]['image']] + [
-        pif.ren.format_image_optional('l_code2', pdir=config.IMG_DIR_ICON, **icon_add) if varitem.is_code_2 else '']
+        pif.ren.img.format_optional('l_code2', pdir=config.ImgDir.ICON.top, **icon_add) if varitem.is_code_2 else '']
 
 
 def single_variation_left_bar(pif, varitem, edit):
 
-    libdir = useful.relpath('.', config.LIB_MAN_DIR, varitem.mod_id.lower())
+    libdir = useful.fil.relpath(config.LibDir.MAN.rel, varitem.mod_id.lower())
     lines = []
     if pif.is_allowed('a'):  # pragma: no cover
         lines += [
-            pif.ren.format_link(f'vars.cgi?mod={varitem.mod_id}&var={varitem.var}', "See") if edit else
-            pif.ren.format_link(f'vars.cgi?mod={varitem.mod_id}&var={varitem.var}&edt=1', "Edit"),
-            pif.ren.format_link(
-                f'upload.cgi?d={libdir}&m={varitem.mod_id}&v={varitem.var}&l=1&c={varitem.mod_id}+variation+{varitem.var}',
-                "Pictures"),
-            pif.ren.format_link(pif.dbh.get_editor_link('casting', id=varitem.mod_id), "Casting"),
-            pif.ren.format_link(pif.dbh.get_editor_link('variation', mod_id=varitem.mod_id, var=varitem.var), "Variation"),
-            pif.ren.format_link(f'?recalc=1&mod={varitem.mod_id}', "Recalc"),
-            pif.ren.format_link(
-                f'mass.cgi?tymass=lineup_model&mod_id={varitem.mod_id}&var_id={varitem.var}&year={varitem.date[:4]}',
+            useful.fmt.link(f'/id/{varitem.mod_id}/{varitem.var}/', "See") if edit else
+            useful.fmt.link(f'/id/{varitem.mod_id}/{varitem.var}/?edt=1', "Edit"),
+            useful.fmt.link(useful.fmt.editor_link('casting', id=varitem.mod_id), "Casting"),
+            useful.fmt.link(useful.fmt.editor_link('variation', mod_id=varitem.mod_id, var=varitem.var), "Variation"),
+            useful.fmt.link(f'?recalc=1&mod={varitem.mod_id}', "Recalc"),
+            useful.fmt.link(
+                f'/mass/lineup_model/?mod_id={varitem.mod_id}&var_id={varitem.var}&year={varitem.date[:4]}',
                 "Add Lineup"),
-            pif.ren.format_link(
-                f'mass.cgi?tymass=matrix_model&mod_id={varitem.mod_id}&var_id={varitem.var}',
+            useful.fmt.link(
+                f'/mass/matrix_model/?mod_id={varitem.mod_id}&var_id={varitem.var}',
                 "Add Matrix"),
-            pif.ren.format_link(f'traverse.cgi?g=1&d={libdir}&man={varitem.mod_id}&var={varitem.var}', "Select"),
-            pif.ren.format_link(f'vars.cgi?mod={varitem.mod_id}&var={varitem.var}&delete=1', "Delete"),
-            pif.ren.format_link(f'vars.cgi?mod={varitem.mod_id}&var={varitem.var}&rmpic=1', "Remove Picture"),
-            pif.ren.format_link(f'editor.cgi?mod={varitem.mod_id}&var={varitem.var}&promote=1', "Promote"),
+            useful.fmt.link(f'/id/{varitem.mod_id}/{varitem.var}/?delete=1', "Delete"),
+            useful.fmt.link(f'/id/{varitem.mod_id}/{varitem.var}/?rmpic=1', "Remove Picture"),
+            useful.fmt.link(f'/id/{varitem.mod_id}/{varitem.var}/promote/', "Promote"),
         ]
     if pif.is_allowed('u'):  # pragma: no cover
-        lines += [pif.ren.format_link(f'upload.cgi?m={varitem.mod_id}&v={varitem.var}&d={libdir}', "Upload")]
+        lines += [useful.fmt.link(f'/upload/?m={varitem.mod_id}&v={varitem.var}&d={libdir}', "Upload")]
 
     if pif.is_allowed('a'):
         lines += ['']
         if varitem.is_verified:
-            lines += [pif.ren.fmt_check('white')]
+            lines += [useful.sym.check('white')]
         if varitem.is_wrong_id:
-            lines += [pif.ren.fmt_x('red')]
+            lines += [useful.sym.x('red')]
         if varitem.date:
-            lines.extend([pif.ren.format_link('/' + fn, fn[fn.rfind('/') + 1:])
+            lines.extend([useful.fmt.link('/' + fn, fn[fn.rfind('/') + 1:])
                           for fn in sorted(glob.glob(f'lib/docs/mbusa/{varitem.date}-[1-9].png'))])
     return '<br>'.join(lines)
 
@@ -110,11 +110,11 @@ def retrieve_single_varitem(pif, mod_id, var_id, categories, addnew=False):
 
 
 def show_single_variation(pif, manitem, var_id, edit=False, addnew=False):
-    pif.ren.print_html()
     if not manitem:
         raise useful.SimpleError("That casting was not found.", status=404)
     mod_id = manitem.id
 
+    pif.get_vehicle_types()
     if edit and pif.is_allowed('a'):
         return edit_single_variation(pif, manitem, var_id, addnew)
 
@@ -132,9 +132,9 @@ def show_single_variation(pif, manitem, var_id, edit=False, addnew=False):
     left_bar_content = single_variation_left_bar(pif, varitem, False)
 
     # show image, with credit
-    img = pif.ren.format_image_required(
-        mod_id, pdir=pif.ren.pic_dir, vars=varitem.picture_id, nobase=True, largest=mbdata.IMG_SIZ_HUGE)
-    var_img_credit = pif.dbh.fetch_photo_credit('.' + config.IMG_DIR_VAR, mod_id, varitem.picture_id, verbose=False)
+    img = pif.ren.img.format_required(
+        mod_id, pdir=pif.ren.img.pic_dir, vars=varitem.picture_id, nobase=True, largest=mbdata.ImgSiz.HUGE.value)
+    var_img_credit = pif.dbh.fetch_photo_credit(config.ImgDir.VAR.rel, mod_id, varitem.picture_id, verbose=False)
     varitem._credit = var_img_credit['photographer.id'] if var_img_credit else ''
 
     # render details
@@ -145,22 +145,21 @@ def show_single_variation(pif, manitem, var_id, edit=False, addnew=False):
 
     lsec = render.Section(colist=['title', 'value'], id='single', noheaders=True, range=[
         render.Range(name='Description Texts', id='det', entry=show_details(text_attributes[2:]))])
-    llistix1 = render.Listix(id='desc', section=[lsec])
+    llistix1 = render.Listix(id='desc', section=[lsec], container='vars')
 
     lsec = render.Section(colist=['title', 'value'], id='single', noheaders=True, range=[
         render.Range(name='Detail Attributes', id='det', entry=show_details(detail_attrs)),
         render.Range(name='Information on Base', id='det', entry=show_details(base_attributes))])
-    llistix2 = render.Listix(id='detail', section=[lsec])
+    llistix2 = render.Listix(id='detail', section=[lsec], container='vars')
 
-    mod_tiny = pif.ren.format_image_required(
-        manitem.picture_id or manitem.id, pdir=config.IMG_DIR_MAN, largest=mbdata.IMG_SIZ_TINY)
-    casting = f'<a href="/cgi-bin/single.cgi?id={manitem.id}">{mod_tiny}<br>{manitem.id}</a><br>'
+    mod_tiny = pif.ren.img.format_required(
+        manitem.picture_id or manitem.id, pdir=config.ImgDir.MAN.top, largest=mbdata.ImgSiz.TINY.value)
+    casting = f'{useful.fmt.link(f"/id/{manitem.id}/", f"{mod_tiny}<br>{manitem.id}")}<br>'
     appearances = show_appearances(pif, mod_id, var_id, pif.is_allowed('a'))
-    adds = mbmods.show_adds(pif, mod_id, var_id)
-    upload = f'upload.cgi?m={mod_id}&v={var_id}' + (f'&d={manitem.libdir}' if pif.is_allowed('u') else '')
+    upload = f'/upload/?m={mod_id}&v={var_id}' + (f'&d={manitem.libdir}' if pif.is_allowed('u') else '')
 
-    code = mbdata.plant_d.get(varitem.manufacture, varitem.manufacture)
-    plant_flag = pif.ren.format_image_flag(code) if code else ''
+    code = mbdata.Plant.get_value(varitem.manufacture, varitem.manufacture)
+    plant_flag = pif.ren.img.format_flag(code) if code else ''
 
     varitem.makes = [mbmods.make_make(pif, x) for x in pif.dbh.fetch_casting_makes(varitem.mod_id)]
     shown_categories = sorted(set([categories[x.vs_cat]['name'] for x in varitem.vs if x.vs_cat] +
@@ -173,7 +172,7 @@ def show_single_variation(pif, manitem, var_id, edit=False, addnew=False):
     # ------- render ------------------------------------
 
     pif.ren.set_page_extra(pif.ren.reset_button_js + pif.ren.increment_select_js + pif.ren.modal_js)
-    pif.ren.set_button_comment(pif, f'man={mod_id}&var_id={var_id}')
+    pif.ren.set_button_comment(pif, {'man': mod_id, 'var_id': var_id})
     context = {
         'title': pif.ren.title,
         'note': '',
@@ -183,11 +182,11 @@ def show_single_variation(pif, manitem, var_id, edit=False, addnew=False):
         'left_bar_content': left_bar_content,
         'description': varitem.text_description,
         'image': img,
-        'credit': pif.ren.format_credit(var_img_credit),
+        'credit': useful.fmt.credit(var_img_credit),
         'desc': llistix1,
         'details': llistix2,
         'appearances': appearances,
-        'adds': adds,
+        'adds': mbmods.make_adds(pif, mod_id, var_id),
         'upload': upload,
         'addnew': addnew,
         'variation': varitem,
@@ -196,12 +195,13 @@ def show_single_variation(pif, manitem, var_id, edit=False, addnew=False):
         'manufacture_flag': plant_flag,
         'base_logos': [x for x in base_logos if x],
         'casting': casting,
+        'mbusa': ('<hr>'.join([x['mbusa.description'] for x in pif.dbh.fetch_mbusa_entries(varitem.mod_id, varitem.var)])
+                  if pif.is_allowed('a') else ''),
     }
     return pif.ren.format_template('var.html', **context)
 
 
 def edit_single_variation(pif, manitem, var_id, addnew=False):
-    pif.ren.print_html()
     if not pif.is_allowed('a'):
         return show_single_variation(pif, manitem, var_id, addnew=addnew)
     if not manitem:
@@ -224,14 +224,14 @@ def edit_single_variation(pif, manitem, var_id, addnew=False):
 
     # show image, with credit
     # hide private?
-    photogs = [(x['id'], x['name']) for x in pif.dbh.fetch_photographers(config.FLAG_ITEM_HIDDEN)]
+    photogs = [(x['id'], x['name']) for x in pif.dbh.fetch_photographers(config.Flag.ITEM_HIDDEN)]
     picture_variation = None
     if varitem.picture_id and varitem.picture_id != varitem.var:
         picture_variation = pif.dbh.depref('variation', pif.dbh.fetch_variation(mod_id, varitem.picture_id))
     img = ''.join([
-        pif.ren.format_image_required(mod_id, pdir=pif.ren.pic_dir, vars=varitem.picture_id, nobase=True, prefix=s)
-        for s in [mbdata.IMG_SIZ_TINY, mbdata.IMG_SIZ_SMALL, mbdata.IMG_SIZ_MEDIUM, mbdata.IMG_SIZ_LARGE]])
-    var_img_credit = pif.dbh.fetch_photo_credit('.' + config.IMG_DIR_VAR, mod_id, varitem.picture_id, verbose=False)
+        pif.ren.img.format_required(mod_id, pdir=pif.ren.img.pic_dir, vars=varitem.picture_id, nobase=True, prefix=s.value)
+        for s in mbdata.ImgSiz.common_sizes()])
+    var_img_credit = pif.dbh.fetch_photo_credit(config.ImgDir.VAR.rel, mod_id, varitem.picture_id, verbose=False)
     varitem._credit = var_img_credit['photographer.id'] if var_img_credit else ''
 
     # render details
@@ -254,16 +254,15 @@ def edit_single_variation(pif, manitem, var_id, addnew=False):
         render.Range(name='Notes', id='det', entry=edit_details(note_attributes) + [
             edit_detail(pif, 'mbusa', attributes, manitem, varitem, attr_pics, photogs, picture_variation, categories)]),
     ]
-    llistix = render.Listix(id='single', section=[lsec])
+    llistix = render.Listix(id='single', section=[lsec], container='vars')
 
     appearances = show_appearances(pif, mod_id, var_id, pif.is_allowed('a'))
-    adds = mbmods.show_adds(pif, mod_id, var_id)
-    upload = f'upload.cgi?m={mod_id}&v={var_id}' + (f'&d={manitem.libdir}' if pif.is_allowed('u') else '')
+    upload = f'/upload/?m={mod_id}&v={var_id}' + (f'&d={manitem.libdir}' if pif.is_allowed('u') else '')
 
     # ------- render ------------------------------------
 
     pif.ren.set_page_extra(pif.ren.reset_button_js + pif.ren.increment_select_js + pif.ren.modal_js)
-    pif.ren.set_button_comment(pif, f'man={mod_id}&var_id={var_id}')
+    pif.ren.set_button_comment(pif, {'man': mod_id, 'var_id': var_id})
     context = {
         'title': pif.ren.title,
         'note': '',
@@ -273,10 +272,10 @@ def edit_single_variation(pif, manitem, var_id, addnew=False):
         'left_bar_content': left_bar_content,
         'description': varitem.text_description,
         'image': img,
-        'credit': pif.ren.format_credit(var_img_credit),
+        'credit': useful.fmt.credit(var_img_credit),
         'llistix': llistix,
         'appearances': appearances,
-        'adds': adds,
+        'adds': mbmods.make_adds(pif, mod_id, var_id),
         'upload': upload,
         'addnew': addnew,
         'variation': varitem,
@@ -329,16 +328,16 @@ def show_appearances(pif, mod_id, var_id, errors=False):
     varsel = pif.dbh.fetch_variation_selects(mod_id, var_id)
     appears = []
     for vs_res in varsel:
-        useful.write_comment(vs_res)
+        useful.msg.comment(vs_res)
         vs = pif.dbh.make_vs_item(vs_res)
         pi = pif.dbh.make_page_item(vs_res)
         se = pif.dbh.make_sec_item(vs_res)
         if vs.ref_id.startswith('matrix.'):
             if vs.sec_id:
-                appears.append(pif.ren.format_link(
-                    f"matrix.cgi?page={vs.ref_id}#{vs.sec_id}", f"{pi.title} - {se.name}"))
+                appears.append(useful.fmt.link(
+                    f"/series/{vs.ref_id}/#{vs.sec_id}", f"{pi.title} - {se.name}"))
             else:
-                appears.append(pif.ren.format_link(f"matrix.cgi?page={vs.ref_id}", pi.title))
+                appears.append(useful.fmt.link(f"/series/{vs.ref_id}/", pi.title))
         elif vs.ref_id.startswith('packs.'):
             # bugly.  for 2packs, this doesn't work so we have to work around it.
             if not vs_res['pack.id']:
@@ -349,17 +348,17 @@ def show_appearances(pif, mod_id, var_id, errors=False):
                 pack = pif.dbh.make_pack_item(pack[0])
             else:
                 pack = pif.dbh.make_pack_item(vs_res)
-            appears.append(pif.ren.format_link(
-                f"packs.cgi?page={pack.page_id}&id={pack.id}{'#' + pack.var if pack.var else ''}",
+            appears.append(useful.fmt.link(
+                f"/pack/{pack.id}/?page={pack.page_id}{'#' + pack.var if pack.var else ''}",
                 f"{pi.title}: {pack.rawname} ({pack.first_year})"))
         elif vs.ref_id.startswith('playset.'):
             pack = pif.dbh.make_pack_item(vs_res)
-            appears.append(pif.ren.format_link(
-                f"play.cgi?page={pack.page_id}&id={pack.id}", f"{pi.title}: {pack.rawname} ({pack.first_year})"))
+            appears.append(useful.fmt.link(
+                f"/play/{pack.id}/?page={pack.page_id}", f"{pi.title}: {pack.rawname} ({pack.first_year})"))
         elif vs.ref_id.startswith('year.') and vs_res['lineup_model.region']:
             lm = pif.dbh.make_line_item(vs_res)
-            if lm.region in mbdata.regions:
-                region = mbdata.regions[lm.region]
+            if mbdata.Region.has(lm.region):
+                region = mbdata.Region[lm.region].value
             elif section := pif.dbh.fetch_section(page_id=lm.page_id, sec_id=lm.region):
                 region = section['name']
             else:
@@ -369,19 +368,19 @@ def show_appearances(pif, mod_id, var_id, errors=False):
             if lm.region.startswith('X'):
                 lm.number = f"{lm.region.replace('.', '')}.{lm.number}"
                 lm.region = 'U'
-                appears.append(pif.ren.format_link(
-                    f"lineup.cgi?year={lm.year}&region={lm.region}#{lm.number}", f"{lm.year} {region} lineup"))
+                appears.append(useful.fmt.link(
+                    f"/year/{lm.year}/{lm.region}/#{lm.number}", f"{lm.year} {region} lineup"))
             elif not vs.sec_id or vs.sec_id == lm.region:
-                appears.append(pif.ren.format_link(
-                    f"lineup.cgi?year={lm.year}&region={lm.region}#{lm.region}.{lm.number}",
+                appears.append(useful.fmt.link(
+                    f"/year/{lm.year}/{lm.region}/#{lm.region}.{lm.number}",
                     f"{lm.year} {region} lineup number {lm.number}"))
         elif vs_res['ref_id'].startswith('pub.'):
-            appears.append(pif.ren.format_link(f"pub.cgi?id={vs.sec_id}", vs_res['pub.rawname']))
+            appears.append(useful.fmt.link(f"/pub/{vs.sec_id}/", vs_res.get('pub.rawname'), ''))
         elif vs_res['ref_id'] == 'code2':
-            appears.append(pif.ren.format_link('code2.cgi?section=' + vs.sec_id, f"{pi.title} - {se.name}"))
+            appears.append(useful.fmt.link(f'/code2/{vs.sec_id}/', f"{pi.title} - {se.name}"))
         elif not vs.ref_id:
-            if (vs.vs_cat_flags or 0) & config.FLAG_CATEGORY_INDEXED:
-                appears.append(pif.ren.format_link(f"cats.cgi?cat={vs.vs_cat}", vs.vs_cat_name))
+            if (vs.vs_cat_flags or 0) & config.Flag.CATEGORY_INDEXED:
+                appears.append(useful.fmt.link(f"/cat{vs.vs_cat}/", vs.vs_cat_name))
         elif errors:
             appears.append(f'<i>({vs_res["id"]}) {format_varsel(vs_res)}')
     return sorted(appears)
@@ -391,7 +390,7 @@ def show_detail(pif, field, attributes, varitem, attr_pics=None, cats=None):
     if field.startswith('variation.'):  # not sure where this is coming from.
         field = field[10:]
     if field in ('vs', 'link', 'categories') or field.startswith('_'):
-        useful.write_comment('show_detail not writing', field)
+        useful.msg.comment('show_detail not writing', field)
         return {}
 
     attr_pics = attr_pics or {}
@@ -401,11 +400,11 @@ def show_detail(pif, field, attributes, varitem, attr_pics=None, cats=None):
 
     # add modals
     if title_modal := show_detail_modal(pif, attr_pics.get(field, {}), varitem.mod_id):
-        title += ' ' + pif.ren.fmt_q(also=f'''onclick="init_modal('m.{field}');"''', alsoc='modalbutton')
-        title += pif.ren.format_modal('m.' + field, title_modal)
+        title += ' ' + useful.sym.q(also=f'''onclick="init_modal('m.{field}');"''', alsoc='modalbutton')
+        title += useful.fmt.modal(f'm.{field}', title_modal)
     if value_modal := show_detail_modal(pif, attr_pics.get(field, {}), varitem.mod_id, varitem.var):
-        value += ' ' + pif.ren.fmt_q(also=f'''onclick="init_modal('v.{field}');"''', alsoc='modalbutton')
-        value += pif.ren.format_modal('v.' + field, value_modal)
+        value += ' ' + useful.sym.q(also=f'''onclick="init_modal('v.{field}');"''', alsoc='modalbutton')
+        value += useful.fmt.modal(f'v.{field}', value_modal)
 
     # special snowflake processing
     match field:
@@ -413,7 +412,7 @@ def show_detail(pif, field, attributes, varitem, attr_pics=None, cats=None):
             value = '<br>'.join(sorted(set(
                 [cats[x.vs_cat]['name'] for x in varitem.vs] + [cats[x]['name'] for x in varitem.category])))
         case 'deco':
-            value = f'{value} - {mbdata.deco_types_dict.get(varitem.iattrs['deco_type'], "")}'
+            value = f'{value} - {mbdata.DecoType.get(varitem.iattrs['deco_type'], "")}'
     return {'title': title, 'value': value} if value else {}
 
 
@@ -429,31 +428,33 @@ def edit_detail(pif, field, attributes, manitem, varitem, attr_pics=None, photog
     match field:
         case '_copy_base_from':
             return {'field': '', 'title': 'Copy base info from', 'value': '',
-                    'new': pif.form.put_text_input("cpbas." + varitem.var, 16, 16)}
+                    'new': pif.form.put_text_input(f"cpbas.{varitem.var}", 16, 16)}
         case '_repic':
             return {'field': '', 'title': 'Move pictures to', 'value': '',
-                    'new': pif.form.put_text_input("repic." + varitem.var, 16, 16)}
+                    'new': pif.form.put_text_input(f"repic.{varitem.var}", 16, 16)}
         case '_credit':
             return {'field': '', 'title': 'Credit', 'value': '',
-                    'new': pif.form.put_select("phcred." + varitem.var, photogs, selected=varitem._credit, blank='')}
+                    'new': pif.form.put_select(f"phcred.{varitem.var}", photogs, selected=varitem._credit, blank='')}
         case 'mbusa':
             mbusa = '<br>'.join([x['mbusa.description'] for x in pif.dbh.fetch_mbusa_entries(varitem.mod_id, varitem.var)])
             return {'field': '', 'title': 'MBUSA', 'value': '', 'new': mbusa}
     if field in ('vs', 'link', 'categories') or field.startswith('_'):
-        useful.write_comment('edit_detail not writing', field)
+        useful.msg.comment('edit_detail not writing', field)
         return {}
 
     title = attributes.get(field, {}).get('title', '')
     value = varitem.iattrs.get(field, getattr(varitem, field, ''))
     if title_modal := show_detail_modal(pif, attr_pics.get(field, {}), varitem.mod_id):
-        title += ' ' + pif.ren.fmt_q(also=f'''onclick="init_modal('m.{field}');"''', alsoc='modalbutton')
-        title += pif.ren.format_modal('m.' + field, title_modal)
+        title += ' ' + useful.sym.q(also=f'''onclick="init_modal('m.{field}');"''', alsoc='modalbutton')
+        title += useful.fmt.modal(f'm.{field}', title_modal)
     if value_modal := show_detail_modal(pif, attr_pics.get(field, {}), varitem.mod_id, varitem.var):
-        value += ' ' + pif.ren.fmt_q(also=f'''onclick="init_modal('v.{field}');"''', alsoc='modalbutton')
-        value += pif.ren.format_modal('v.' + field, value_modal)
+        value += ' ' + useful.sym.q(also=f'''onclick="init_modal('v.{field}');"''', alsoc='modalbutton')
+        value += useful.fmt.modal(f'v.{field}', value_modal)
     pic_val = pic_var.get(field, '') if pic_var else ''
-    field_width = int(mbdata.sql_fieldwidth_re.search(attributes[field]['definition']).group('w')
-                      if '(' in attributes[field]['definition'] else 20)
+    table_data = pif.dbh.get_table_data('variation')
+    field_width = table_data.fields[field].get('length') if field in table_data.fields else int(
+        mbdata.sql_fieldwidth_re.search(attributes[field]['definition']).group('w')
+        if '(' in attributes[field]['definition'] else 20)
     field_tag = f"{field}.{varitem.var}"
 
     def put_field(fvalue):
@@ -466,29 +467,26 @@ def edit_detail(pif, field, attributes, manitem, varitem, attr_pics=None, photog
             value = '<br>'.join(sorted(set(shown_categories)))
             new_value = put_field(' '.join(getattr(varitem, field, '')))
         case 'logo_type':
-            l1 = l2 = ''
-            for ch in varitem.iattrs[field]:
-                if ch in mbdata.base_logo_dict:
-                    l1 = ch
-                elif ch in mbdata.base_logo_2_dict:
-                    l2 = ch
-            value = (pif.ren.format_image_icon('l_base-' + l1, mbdata.base_logo_dict.get(l1, '(unknown)')) + ' ' +
-                     pif.ren.format_image_icon('l_base-' + l2, mbdata.base_logo_2_dict.get(l2, '(none)')))
+            l1, l2 = mbdata.BaseLogo.logo_type(varitem.iattrs[field])
+            value = (
+                pif.ren.img.format_icon(f'l_base-{l1}', mbdata.BaseLogo[l1].value) if l1 else '(unknown)' + ' ' +
+                pif.ren.img.format_icon(f'l_base-{l2}', mbdata.BaseLogo[l2].value) if l2 else '(none)')
             new_value = (
-                pif.form.put_select(field_tag, mbdata.base_logo, selected=l1) + ' ' +
-                pif.form.put_select(field_tag, mbdata.base_logo_2, selected=l2))
+                pif.form.put_select(field_tag, mbdata.BaseLogo.select(1), selected=l1) + ' ' +
+                pif.form.put_select(field_tag, mbdata.BaseLogo.select(2), selected=l2))
         case 'deco':
-            value = f'{value}<br>{mbdata.deco_types_dict.get(varitem.iattrs['deco_type'], "")}'
+            value = f'{value}<br>{mbdata.DecoType.get(varitem.iattrs['deco_type'], "")}'
             new_value = (
                 put_field(varitem.iattrs.get(field, '')) + '<br>' +
-                pif.form.put_select(f'deco_type.{varitem.var}', mbdata.deco_types, selected=varitem.iattrs['deco_type']))
+                pif.form.put_select(
+                    f'deco_type.{varitem.var}', mbdata.DecoType.select(), selected=varitem.iattrs['deco_type']))
         case 'var':
-            flags = varitem.flags & (config.FLAG_MODEL_VARIATION_VERIFIED | config.FLAG_MODEL_ID_INCORRECT)
+            flags = varitem.flags & (config.Flag.MODEL_VARIATION_VERIFIED | config.Flag.MODEL_ID_INCORRECT)
             flag_sel = pif.form.put_select(f'flags.{varitem.var}', [
-                ('0', 'unverified'), (str(config.FLAG_MODEL_VARIATION_VERIFIED), 'verified'),
-                (str(config.FLAG_MODEL_VARIATION_VERIFIED | config.FLAG_MODEL_ID_INCORRECT), 'incorrect')], str(flags))
+                ('0', 'unverified'), (str(config.Flag.MODEL_VARIATION_VERIFIED), 'verified'),
+                (str(config.Flag.MODEL_VARIATION_VERIFIED | config.Flag.MODEL_ID_INCORRECT), 'incorrect')], str(flags))
             new_value = (put_field(getattr(varitem, field, '')) +
-                         f' {flag_sel} type {mbdata.var_types.get(varitem.variation_type, "unknown")}')
+                         f' {flag_sel} type {mbdata.var_type_names.get(varitem.variation_type, "unknown")}')
         case field if field in varitem.iattrs:
             new_value = put_field(varitem.iattrs.get(field, ''))
         case _:
@@ -505,55 +503,54 @@ def show_detail_modal(pif, attr_pic, mod_id, var_id=''):
 
     if not attr_pic:
         return ''
-    add = adds.get(attr_pic['attr_type'] + '_')
+    add = adds.get(f"{attr_pic['attr_type']}_")
     if not add:
         return ''
     img_id = (mod_id + ('-' + var_id if var_id else '')).lower() + (
         '-' + attr_pic['picture_id'] if attr_pic['picture_id'] else '')
-    pdir = config.IMG_DIR_VAR if var_id else config.IMG_DIR_ADD
+    pdir = config.ImgDir.VAR.top if var_id else config.ImgDir.ADD.top
     var_img_credit = pif.dbh.fetch_photo_credit(pdir, img_id, verbose=False)
     var_img_credit = var_img_credit['photographer.name'] if var_img_credit else ''
 
-    img = pif.ren.find_image_path(img_id, prefix=attr_pic['attr_type'], pdir=pdir)
+    img = pif.ren.img.find_path(img_id, prefix=attr_pic['attr_type'], pdir=pdir)
     caption = ''
     if attr_pic['description']:
         caption = attr_pic['description']
         if attr_pic['attribute.title']:
-            caption = attr_pic['attribute.title'] + ': ' + caption
+            caption = f"{attr_pic['attribute.title']}: {caption}"
     return show_var_image(pif, attr_pic, img, add, caption, var_img_credit)
 
 
 def show_var_image(pif, attr_pic, img, title, caption='', var_img_credit=''):
     ostr = ''
     if img:
-        ostr += f'<center><h3>{title}</h3>\n'
-        ostr += f'<table><tr><td>{pif.ren.fmt_img_src(img)}<br>'
+        ostr += f'<center><h3>{title}</h3>\n<table><tr><td>{pif.ren.img.format_src(img)}<br>'
         if var_img_credit:
-            ostr += f'<div class="credit">{pif.ren.format_credit(var_img_credit)}</div>'
+            ostr += f'<div class="credit">{useful.fmt.credit(var_img_credit)}</div>'
         ostr += '</td></tr></table>'
         if attr_pic and attr_pic['description']:
             if attr_pic['attribute.title']:
-                ostr += attr_pic['attribute.title'] + ': '
+                ostr += f"{attr_pic['attribute.title']}: "
             ostr += attr_pic['description']
         ostr += '<p></center>\n'
     return ostr
 
 
-def save_variation(pif, mod_id, var_id):
-    var_bare = pif.dbh.depref('variation', pif.dbh.fetch_variation_bare(mod_id, var_id))
+def save_variation(pif, mod, var_id):
+    pif.restrict('a')
+    var_bare = pif.dbh.depref('variation', pif.dbh.fetch_variation_bare(mod.id, var_id))
     var_bare = var_bare[0] if var_bare else {}
-    country_codes = mbdata.get_country_codes()
     phcred = var_sel = repic = cpbas = ''
-    attributes = {x['attribute_name']: x for x in pif.dbh.depref('attribute', pif.dbh.fetch_attributes(mod_id))}
+    attributes = {x['attribute_name']: x for x in pif.dbh.depref('attribute', pif.dbh.fetch_attributes(mod.id))}
     pif.ren.comment("Save: ", attributes)
     var_dict = {'mod_id': pif.form.get_raw('mod'), 'picture_id': ''}
     det_dict = dict()
     for attr in form_attributes:
         # if 'id' in attributes.get(attr, {}):
-        #     det_dict[attr] = pif.form.get_str(attr + '.' + var_id)
+        #     det_dict[attr] = pif.form.get_str(f'{attr}.{var_id}')
         # else:
-        var_dict[attr] = pif.form.get_raw(attr + '.' + var_id)
-    for key in pif.form.keys(end='.' + var_id):
+        var_dict[attr] = pif.form.get_raw(f'{attr}.{var_id}')
+    for key in pif.form.keys(end=f'.{var_id}'):
         attr = key[:key.rfind('.')]
         if attr == 'references':
             var_sel = pif.form.get_raw(key)  # make it work!
@@ -567,10 +564,10 @@ def save_variation(pif, mod_id, var_id):
             if pif.form.get_raw(key) != var_id:
                 var_dict[attr] = pif.form.get_raw(key)
         elif attr == 'area':
-            var_dict[attr] = ';'.join([country_codes.get(x, x) for x in pif.form.get_raw(key).split(',')])
+            var_dict[attr] = ';'.join([mbdata.Country.get(x, x) for x in pif.form.get_raw(key).split(',')])
         elif attr == 'flags':
             var_dict[attr] = var_bare[attr]
-            var_dict[attr] &= ~(config.FLAG_MODEL_VARIATION_VERIFIED | config.FLAG_MODEL_ID_INCORRECT)
+            var_dict[attr] &= ~(config.Flag.MODEL_VARIATION_VERIFIED | config.Flag.MODEL_ID_INCORRECT)
             var_dict[attr] |= pif.form.get_int(key)
         elif attr == 'logo_type':
             var_dict[attr] = ''.join(pif.form.get_list(key))
@@ -579,9 +576,9 @@ def save_variation(pif, mod_id, var_id):
         else:
             det_dict[attr] = pif.form.get_raw(key)
     if cpbas:
-        copy_base_info(pif, mod_id, var_dict, cpbas)
-    useful.write_message('var_dict', var_dict)
-    useful.write_message('det_dict', det_dict)
+        copy_base_info(pif, mod.id, var_dict, cpbas)
+    useful.msg.write('var_dict', var_dict)
+    useful.msg.write('det_dict', det_dict)
     if var_id != var_dict['var']:
         rename_variation(pif, var_dict['mod_id'], var_id, var_dict['var'])
     pif.dbh.write('variation', var_dict, tag='SaveVar')
@@ -589,25 +586,25 @@ def save_variation(pif, mod_id, var_id):
         pif.dbh.write('detail', {'mod_id': var_dict['mod_id'], 'var_id': var_dict['var'],
                       'attr_id': str(attributes[attr]['id']), 'description': det_dict[attr]}, tag='SaveVarDet')
     if var_sel:
-        useful.write_message('varsel', var_sel, '<br>')
-        pif.dbh.update_variation_selects_for_variation(mod_id, var_dict['var'], var_sel.split())
-    useful.write_message('phcred', phcred, '<br>')
+        useful.msg.write('varsel', var_sel, '<br>')
+        pif.dbh.update_variation_selects_for_variation(mod.id, var_dict['var'], var_sel.split())
+    useful.msg.write('phcred', phcred, '<br>')
     pif.ren.message('Credit added: ',
-                    pif.dbh.write_photo_credit(phcred, config.IMG_DIR_VAR[1:], mod_id, var_dict['var']))
+                    pif.dbh.write_photo_credit(phcred, config.ImgDir.VAR.rel, mod.id, var_dict['var']))
 
-    var_bare['vs'] = pif.dbh.fetch_variation_selects(mod_id=mod_id, var_id=var_dict['var'], bare=True)
+    var_bare['vs'] = pif.dbh.fetch_variation_selects(mod_id=mod.id, var_id=var_dict['var'], bare=True) or []
     ty_var = mbmods.calc_var_type(pif, var_bare)  # needs vs
     if ty_var != var_bare['variation_type']:
-        useful.write_message(var_bare['mod_id'], var_bare['var'], ty_var)
+        useful.msg.write(var_bare['mod_id'], var_bare['var'], ty_var)
         # pif.dbh.update_variation({'varation_type': ty_var}, {'mod_id': var['mod_id'], 'var': var['var']})
         wheres = pif.dbh.make_where(var_bare, cols=['mod_id', 'var'])
         pif.dbh.write('variation', {'variation_type': ty_var}, wheres, modonly=True, tag='FixVarType')
         pif.dbh.update_flag_sets(
-            'variation', mask=config.FLAG_MODEL_CODE_2, enable=ty_var == '2', where=wheres, tag='UpdateC2')
+            'variation', mask=config.Flag.MODEL_CODE_2, enable=ty_var == '2', where=wheres, tag='UpdateC2')
 
     if repic:
-        rename_variation_pictures(pif, mod_id, var_dict['var'], mod_id, repic)
-    pif.dbh.recalc_description(mod_id)
+        rename_variation_pictures(pif, mod.id, var_dict['var'], mod.id, repic)
+    mod.recalc_description(pif)
 
 
 def rename_variation(pif, mod_id=None, old_var_id=None, new_var_id=None, *args, **kwargs):  # pragma: no cover
@@ -615,7 +612,7 @@ def rename_variation(pif, mod_id=None, old_var_id=None, new_var_id=None, *args, 
         return
     verbose = False
     if pif.argv:
-        useful.write_message('rename_variation', mod_id, old_var_id, new_var_id)
+        useful.msg.write('rename_variation', mod_id, old_var_id, new_var_id)
     if old_var_id == new_var_id:
         return
     new_var = pif.dbh.fetch_variation_bare(mod_id, new_var_id)
@@ -638,8 +635,8 @@ def rename_variation_pictures(pif, old_mod_id, old_var_id, new_mod_id, new_var_i
     new_var_id = new_var_id.lower()
     if old_mod_id == new_mod_id and old_var_id == new_var_id:
         return
-    patt1 = useful.relpath('.', config.IMG_DIR_VAR, f'?_{old_mod_id}-{old_var_id}.*')
-    patt2 = useful.relpath('.', config.IMG_DIR_VAR, f'{old_mod_id}-{old_var_id}.*')
+    patt1 = useful.fil.relpath('.', config.ImgDir.VAR.top, f'?_{old_mod_id}-{old_var_id}.*')
+    patt2 = useful.fil.relpath('.', config.ImgDir.VAR.top, f'{old_mod_id}-{old_var_id}.*')
     pics = glob.glob(patt1) + glob.glob(patt2)
     new_name = f'{new_mod_id}-{new_var_id}'
     old_name = f'{old_mod_id}-{old_var_id}'
@@ -647,26 +644,28 @@ def rename_variation_pictures(pif, old_mod_id, old_var_id, new_mod_id, new_var_i
         new_pic = old_pic.replace(f'-{old_var_id}.', f'-{new_var_id}.')
         new_pic = new_pic.replace(f'_{old_mod_id}-', f'_{new_mod_id}-')
         pif.ren.comment("rename", old_pic, new_pic)
-        useful.write_message("rename", old_pic, new_pic, "<br>")
+        useful.msg.write("rename", old_pic, new_pic, "<br>")
         os.rename(old_pic, new_pic)
-    pif.dbh.rename_photo_credit(config.IMG_DIR_VAR[1:], old_name, new_name)
+    pif.dbh.rename_photo_credit(config.ImgDir.VAR.rel, old_name, new_name)
 
 
 def remove_picture(pif, mod_id, var_id):  # pragma: no cover
+    pif.restrict('a')
     mv_id = f"{mod_id}-{var_id}".lower()
-    patt1 = f'.{config.IMG_DIR_VAR}/?_{mv_id}.*'
-    patt2 = f'.{config.IMG_DIR_VAR}/{mv_id}.*'
+    patt1 = f'{config.ImgDir.VAR.rel}/?_{mv_id}.*'
+    patt2 = f'{config.ImgDir.VAR.rel}/{mv_id}.*'
     pics = glob.glob(patt1) + glob.glob(patt2)
     for pic in pics:
         pif.ren.comment("delete", pic)
-        useful.write_message("delete", pic, "<br>")
+        useful.msg.write("delete", pic, "<br>")
         os.unlink(pic)
-    cred = pif.dbh.fetch_photo_credit('.' + config.IMG_DIR_VAR, mv_id)
+    cred = pif.dbh.fetch_photo_credit(config.ImgDir.VAR.rel, mv_id)
     if cred:
         pif.dbh.delete_photo_credit(cred['photo_credit.id'])
 
 
 def delete_variation(pif, mod_id=None, var_id=None, *args, **kwargs):  # pragma: no cover
+    pif.restrict('a')
     if mod_id and var_id:
         pif.dbh.delete_variation({'mod_id': mod_id, 'var': var_id})
         pif.dbh.delete_detail({'mod_id': mod_id, 'var_id': var_id})
@@ -674,17 +673,17 @@ def delete_variation(pif, mod_id=None, var_id=None, *args, **kwargs):  # pragma:
 
 
 vars_formatter = [
-    mbdata.ListType.NORMAL,
-    mbdata.ListType.LARGE,
-    mbdata.ListType.DETAIL,
-    mbdata.ListType.DESCR,
-    mbdata.ListType.EDITOR,
-    # mbdata.ListType.ADMIN,
-    mbdata.ListType.CHECKLIST,
-    mbdata.ListType.THUMBNAIL,
-    # mbdata.ListType.TEXT,
-    mbdata.ListType.CSV,
-    mbdata.ListType.JSON,
+    mbdata.ListType.NORMAL.value,
+    mbdata.ListType.LARGE.value,
+    mbdata.ListType.DETAIL.value,
+    mbdata.ListType.DESCR.value,
+    mbdata.ListType.EDITOR.value,
+    # mbdata.ListType.ADMIN.value,
+    mbdata.ListType.CHECKLIST.value,
+    mbdata.ListType.THUMBNAIL.value,
+    # mbdata.ListType.TEXT.value,
+    mbdata.ListType.CSV.value,
+    mbdata.ListType.JSON.value,
 ]
 
 
@@ -695,12 +694,12 @@ class VarSearchForm(object):
 
     # add output format to this
     output_types = [
-        (mbdata.ListType.NORMAL, 'Normal'),
-        (mbdata.ListType.CHECKLIST, 'Checklist'),
-        (mbdata.ListType.THUMBNAIL, 'Thumbnail'),
-        (mbdata.ListType.TEXT, 'Text'),
-        (mbdata.ListType.CSV, 'CSV'),
-        (mbdata.ListType.JSON, 'JSON'),
+        (mbdata.ListType.NORMAL.value, 'Normal'),
+        (mbdata.ListType.CHECKLIST.value, 'Checklist'),
+        (mbdata.ListType.THUMBNAIL.value, 'Thumbnail'),
+        (mbdata.ListType.TEXT.value, 'Text'),
+        (mbdata.ListType.CSV.value, 'CSV'),
+        (mbdata.ListType.JSON.value, 'JSON'),
     ]
 
     def __init__(self, pif, manitem):
@@ -720,8 +719,8 @@ class VarSearchForm(object):
         self.attrq = {x: (
             '' if x == 'manufacture' and form.get_str(x) == 'unset' else form.search(x))
             for x in list(self.attributes.keys()) + ['text_note', 'var'] if form.has(x)}
-        self.nots = {key: form.get_bool('not_' + key) for key in self.attributes}
-        self.contains = {key: form.get_raw('con_' + key) for key in self.attributes}
+        self.nots = {key: form.get_bool(f'not_{key}') for key in self.attributes}
+        self.contains = {key: form.get_raw(f'con_{key}') for key in self.attributes}
         self.ci = form.get_bool('ci')
         self.c1 = form.get_bool('c1') or not form.get_bool('hc')
         self.c2 = form.get_bool('c2') or not form.get_bool('hc')
@@ -739,7 +738,7 @@ class VarSearchForm(object):
             self.codes.append(1)
         if self.c2:
             self.codes.append(2)
-        # useful.write_message(str(self.__dict__))
+        # useful.msg.write(str(self.__dict__))
         self.all = (
             not self.attrq and
             # self.ci = form.get_bool('ci')
@@ -753,13 +752,13 @@ class VarSearchForm(object):
             self.codes == [1, 2]
         )
         ltypes = list(set(vars_formatter) & set(form.keys()))
-        # useful.write_comment('ltypes', ltypes)
-        self.display_type = ltypes[0] if ltypes else mbdata.ListType.NORMAL
+        # useful.msg.comment('ltypes', ltypes)
+        self.display_type = ltypes[0] if ltypes else mbdata.ListType.NORMAL.value
         return self
 
     def write(self, pif, values={}):
         # pif.ren.comment("attributes", self.attributes)
-        # useful.write_comment(pif.form)
+        # useful.msg.comment(pif.form)
 
         entries = [{'title': self.attributes[x]['title'],
                     'value': pif.form.put_text_input(x, 64, 128)} for x in text_attributes]
@@ -767,7 +766,7 @@ class VarSearchForm(object):
         entries.append({
             'title': '', 'value':
             pif.form.put_checkbox('ci', [(1, 'Case insensitive')], checked=[1])  # + ' - ' +
-            # pif.form.put_select('listtype', self.output_types, selected=mbdata.ListType.NORMAL)
+            # pif.form.put_select('listtype', self.output_types, selected=mbdata.ListType.NORMAL.value)
         })
         lsections = [render.Section(colist=['title', 'value'], range=[render.Range(entry=entries)],
                      noheaders=True, footer='<br>')]
@@ -784,13 +783,13 @@ class VarSearchForm(object):
             # elif key == 'deco_type':
             #     value = (pif.form.put_button_up_down_select(key, -1) +
             #              pif.form.put_select(key, sorted([
-            #                  x for x in mbdata.deco_types if x[0] and x[0] in values.get(key, [])]),
+            #                  x for x in mbdata.DecoType.select() if x[0] and x[0] in values.get(key, [])]),
             #                  id=key, blank='') + '&nbsp;')
             elif key == 'manufacture':
                 value = (pif.form.put_button_up_down_select(key, -1) +
                          pif.form.put_select(key, sorted(values.get(key, [])), id=key, blank='') +
                          '&nbsp;')
-                # + pif.form.put_checkbox('mo', [(1, 'include ' + ', '.join(mbdata.other_plants))])
+                # + pif.form.put_checkbox('mo', [(1, 'include ' + ', '.join(mbdata.Plant.other()))])
             elif not any(values.get(key, [])):
                 continue
             else:
@@ -799,21 +798,21 @@ class VarSearchForm(object):
             title = self.attributes[key]['title']
             title_modal = show_detail_modal(pif, self.attr_pics.get(key, {}), self.mod_id)
             if title_modal:
-                title += ' ' + pif.ren.fmt_q(also=f'''onclick="init_modal('m.{key}');"''', alsoc='modalbutton')
-                title += pif.ren.format_modal('m.' + key, title_modal)
+                title += ' ' + useful.sym.q(also=f'''onclick="init_modal('m.{key}');"''', alsoc='modalbutton')
+                title += useful.fmt.modal(f'm.{key}', title_modal)
             entries.append({
                 'title': title,
                 'value': value,
                 'contains': '' if key in ['category', 'deco_type'] else
-                            'or contains ' + pif.form.put_text_input('con_' + key, 12),
-                'not': pif.form.put_checkbox('not_' + key, [(1, 'not')])
+                            'or contains ' + pif.form.put_text_input(f'con_{key}', 12),
+                'not': pif.form.put_checkbox(f'not_{key}', [(1, 'not')])
             })
 
         submit = pif.form.put_button_input("filter", "submit") + '\n'
-        submit += pif.form.put_button_input("list", mbdata.ListType.LARGE) + '\n'
+        submit += pif.form.put_button_input("list", mbdata.ListType.LARGE.value) + '\n'
         submit += pif.form.put_button_reset('vars') + pif.form.put_hidden_input(hc=1) + '\n'
         if pif.is_allowed('a'):
-            submit += (pif.form.put_button_input("edit", mbdata.ListType.EDITOR) + '\n' +
+            submit += (pif.form.put_button_input("edit", mbdata.ListType.EDITOR.value) + '\n' +
                        '&nbsp;' + pif.form.put_checkbox('pic1', [(1, 'With Pictures')], checked=[1]) +
                        '&nbsp;' + pif.form.put_checkbox('pic0', [(1, 'Without Pictures')], checked=[1]) +
                        '&nbsp;' + pif.form.put_checkbox('picown', [(0, 'Own Pictures Only')]))
@@ -825,7 +824,7 @@ class VarSearchForm(object):
 
         lsections.append(render.Section(colist=['title', 'value', 'contains', 'not'],
                          range=[render.Range(entry=entries)], noheaders=True))
-        return render.Listix(section=lsections)
+        return render.Listix(section=lsections, container='vars')
 
     def cate_match(self, varitem):
         category = varitem._catlist
@@ -836,28 +835,28 @@ class VarSearchForm(object):
             retval = self.cateq in category
             if search_not:
                 retval = not retval
-        # useful.write_message('cate_match', varitem.var, retval, self.cateq, code)
+        # useful.msg.write('cate_match', varitem.var, retval, self.cateq, code)
         return retval
 
     def wheel_match(self, varitem):
         retval = (not self.wheelq) or varitem.iattrs['wheels'] == self.wheelq or varitem.text_wheels == self.wheelq
-        # useful.write_message('wheel_match', varitem.var, retval)
+        # useful.msg.write('wheel_match', varitem.var, retval)
         return retval
 
     def search_match(self, varitem):
         if not self.sobj:
-            # useful.write_message('search_match', varitem.var, True, self.sobj)
+            # useful.msg.write('search_match', varitem.var, True, self.sobj)
             return True
         for k in list(varitem.iattrs.keys()) + text_attributes + ['text_note'] + note_attributes:
             if k in text_attributes + ['text_note'] and useful.search_match(self.sobj, varitem.iattrs.get(k, '')):
-                # useful.write_message('search_match', varitem.var, True, self.sobj, k)
+                # useful.msg.write('search_match', varitem.var, True, self.sobj, k)
                 return True
-        # useful.write_message('search_match', varitem.var, False, 'final')
+        # useful.msg.write('search_match', varitem.var, False, 'final')
         return False
 
     def desc_match(self, varitem):
         if not self.attrq:
-            # useful.write_message('desc_match', varitem.var, True, self.attrq, 'no attrq')
+            # useful.msg.write('desc_match', varitem.var, True, self.attrq, 'no attrq')
             return True
         for attr in self.attrq:
             # var_val = varitem.note if attr == 'text_note' else var.get_attr(attr)
@@ -868,17 +867,17 @@ class VarSearchForm(object):
                            varitem.get_attr(attr))
                 for obj in self.attrq[attr]:
                     if not self.ci and attrval.find(obj) < 0:
-                        # useful.write_message('desc_match', varitem.var, False, self.attrq, self.ci, attrval, '-', obj)
+                        # useful.msg.write('desc_match', varitem.var, False, self.attrq, self.ci, attrval, '-', obj)
                         return False
                     if self.ci and attrval.lower().find(obj.lower()) < 0:
-                        # useful.write_message('desc_match', varitem.var, False, self.attrq, self.ci, attrval, '-', obj)
+                        # useful.msg.write('desc_match', varitem.var, False, self.attrq, self.ci, attrval, '-', obj)
                         return False
-        # useful.write_message('desc_match', varitem.var, True, self.attrq, 'final')
+        # useful.msg.write('desc_match', varitem.var, True, self.attrq, 'final')
         return True
 
     def field_match(self, varitem):
         # if not self.attrq:
-        #     #useful.write_message('field_match', varitem.var, True, 'no attrq')
+        #     #useful.msg.write('field_match', varitem.var, True, 'no attrq')
         #     return True
         for attr in self.attributes:
             contains = self.contains.get(attr)
@@ -890,17 +889,17 @@ class VarSearchForm(object):
                 if attr in text_attributes + ['text_note', 'category']:
                     continue
                 elif line_match and search_not:
-                    # useful.write_message('field_match', varitem.var, False, var_val, query_val, 'neg')
+                    # useful.msg.write('field_match', varitem.var, False, var_val, query_val, 'neg')
                     return False
                 elif not line_match and not search_not:
-                    # useful.write_message('field_match', varitem.var, False, var_val, query_val, 'pos')
+                    # useful.msg.write('field_match', varitem.var, False, var_val, query_val, 'pos')
                     return False
-        # useful.write_message('field_match', varitem.var, True, self.attrq, 'final')
+        # useful.msg.write('field_match', varitem.var, True, self.attrq, 'final')
         return True
 
     def id_match(self, varitem):
         retval = (not self.varl or (varitem.var in self.varl))
-        # useful.write_message('id_match', varitem.var, retval, self.varl)
+        # useful.msg.write('id_match', varitem.var, retval, self.varl)
         return retval
 
     def pic_match(self, varitem):
@@ -909,7 +908,7 @@ class VarSearchForm(object):
         return retval
 
     def model_match(self, varitem):
-        # useful.write_message('model_match', 'attrq', self.attrq)
+        # useful.msg.write('model_match', 'attrq', self.attrq)
         return (self.id_match(varitem) and
                 self.pic_match(varitem) and
                 self.cate_match(varitem) and
@@ -921,12 +920,9 @@ class VarSearchForm(object):
     def show_search_object(self):
         ostr = 'Selected models' if self.varl else 'All models'
         if self.cateq:
-            if self.cateq in self.catdefs:
-                ostr += ' in ' + self.catdefs[self.cateq]['name']
-            else:
-                ostr += ' in ' + self.cateq
+            ostr += f" in {self.catdefs[self.cateq]['name'] if self.cateq in self.catdefs else self.cateq}"
         if self.wheelq:
-            ostr += ' with ' + self.wheelq + " wheels"
+            ostr += f' with {self.wheelq} wheels'
         if self.attrq:
             ostr += ' matching search'
         return ostr
@@ -967,7 +963,7 @@ class VarSearchForm(object):
 
 def do_var_detail(pif, manitem, varitem, credits, varsels):
     def mk_star(has_thing, no_thing):
-        return pif.ren.fmt_star('green' if has_thing else 'gray' if no_thing else 'white')
+        return useful.sym.star('green' if has_thing else 'gray' if no_thing else 'white')
 
     varsel = varsels.get(varitem.var, [])  # pif.dbh.fetch_variation_selects(varitem.mod_id, varitem.var)
     phcred = credits.get(varitem.pic_file_name, '')
@@ -976,49 +972,48 @@ def do_var_detail(pif, manitem, varitem, credits, varsels):
     cat_vs = set([x['category'] for x in varsel])
     cat = ' '.join(cat_v)
     if cat_v != cat_vs:
-        cat += '/' + ' '.join(cat_vs)
-    if varitem.manufacture == '':
-        flag = ('unset', '')
-    elif varitem.manufacture == 'no origin':
-        flag = ('none', pif.ren.find_image_path('no', art=True),)
-    else:
-        flag = pif.ren.show_flag(mbdata.plant_d[varitem.manufacture])
-    flag = useful.img_src(flag[1], also={'title': flag[0]}) if flag[1] else flag[0]
+        cat += f"/{' '.join(cat_vs)}"
+    flag = (
+        ('unset', '') if varitem.manufacture == '' else
+        ('none', pif.ren.img.find_path('no', art=True)) if varitem.manufacture == 'no origin' else
+        pif.ren.img.show_flag(mbdata.Plant(varitem.manufacture).name))
+    useful.msg.write(flag)
+    flag = useful.fmt.img_src(flag[1], also={'title': flag[0]}) if flag[1] else flag[0]
     row = {
-        'ID': pif.ren.format_link(f'?mod={varitem.mod_id}&var={varitem.var}&edt=1', varitem.var.upper()),
+        'ID': useful.fmt.link(f'?mod={varitem.mod_id}&var={varitem.var}&edt=1', varitem.var.upper()),
         'Description': varitem.text_description,
         'Cat': cat,
-        'Ty': mbdata.var_types.get(ty_var, ty_var),
+        'Ty': mbdata.var_type_names.get(ty_var, ty_var),
         'Cr': phcred,
         'Pic': varitem.picture_id,
         'Date': varitem.date,
-        'Ver': ((pif.ren.fmt_x('red') + ' ' + varitem.imported_var)
-                if varitem.is_wrong_id else
-                pif.ren.fmt_check('black') if varitem.is_verified else
-                pif.ren.fmt_circle('gray', hollow=True)),
+        'Ver': f"{useful.sym.x('red')} {varitem.imported_var}" if varitem.is_wrong_id else
+               useful.sym.check('black') if varitem.is_verified else
+               useful.sym.circle('gray', hollow=True),
         'Im': varitem.imported_from,
         'Or': flag,
         'Lo': varitem.iattrs['logo_type'],
         'style': 'c2' if varitem._code == 2 else ''
     }
-    row.update({mbmods.text_short_titles[k]: mk_star(has[k], not manitem.get_attr(v)) for k, v in mbmods.text_fmts.items()})
-    for sz in mbdata.image_size_types:
+    row.update({mbdata.AttrInfo.text_short_titles()[k]: mk_star(has[k], not manitem.get_attr(v))
+               for k, v in mbdata.AttrInfo.text_fmts().items()})
+    for sz in mbdata.ImgSiz.sizes():
         row[sz.upper()] = mk_star(
-            os.path.exists(useful.relpath('.', config.IMG_DIR_VAR, f'{sz}_{varitem.pic_file_name}.jpg')), False)
+            os.path.exists(useful.fil.relpath('.', config.ImgDir.VAR.top, f'{sz}_{varitem.pic_file_name}.jpg')), False)
     return row
 
 
 def do_var_descriptions(pif, varitem):
     def mk_star(has_thing, no_thing=False):
-        return pif.ren.fmt_star('green' if has_thing else 'white' if no_thing else 'red')
+        return useful.sym.star('green' if has_thing else 'white' if no_thing else 'red')
 
     row = {x: mk_star(y) for x, y in varitem.iattrs.items()}
     row['additional_text'] = mk_star(varitem.iattrs['additional_text'], True)
     row['note'] = mk_star(varitem.note, True)
-    row['var'] = pif.ren.format_link(f'?mod={varitem.mod_id}&var={varitem.var}&edt=1', varitem.var.upper())
+    row['var'] = useful.fmt.link(f'?mod={varitem.mod_id}&var={varitem.var}&edt=1', varitem.var.upper())
     row['flags'] = f'{varitem.flags:02x}' if varitem.flags else '-'
-    row['variation_type'] = mbdata.var_types.get(varitem.variation_type, varitem.variation_type)
-    row['manufacture'] = mbdata.plant_d.get(varitem.manufacture, varitem.manufacture)
+    row['variation_type'] = mbdata.var_type_names.get(varitem.variation_type, varitem.variation_type)
+    row['manufacture'] = mbdata.Plant.get_value(varitem.manufacture, varitem.manufacture)
     return row
 
 
@@ -1043,52 +1038,51 @@ def do_var_for_list(pif, edit, manitem, varitem, attributes, varsels, prev, cred
             infs['dets2'].append(d)
         elif d in attributes:
             if d == 'deco' and varitem.iattrs['deco_type']:
-                varitem.iattrs['deco'] += ' - ' + mbdata.deco_types_dict.get(
+                varitem.iattrs['deco'] += ' - ' + mbdata.DecoType.get(
                     varitem.iattrs['deco_type'], varitem.iattrs['deco_type'])
             infs['dets1'].append(d)
     # infs['desc1'] = [x for x in text_attributes if varitem.get_attr(x)]
 
     def attr_star(manitem, varitem):
-        return sum([int(bool(varitem.get_attr('text_' + x)) or not manitem.get_attr('format_' + x))
+        return sum([int(bool(varitem.get_attr(f'text_{x}')) or not manitem.get_attr(f'format_{x}'))
                     for x in desc_attributes])
 
     id_text = '<center>'
     if edit:  # pragma: no cover
-        id_text += pif.ren.format_link(f'?edt=1&mod={varitem.mod_id}&var={varitem.var}', varitem.var.upper())
+        id_text += useful.fmt.link(f'/id/{varitem.mod_id}/{varitem.var}/?edt=1', varitem.var.upper())
         id_text += '<br>' + pif.form.put_checkbox('v', [(varitem.var, '')])
 
         count_descs = attr_star(manitem, varitem)
-        id_text += pif.ren.fmt_star(
+        id_text += useful.sym.star(
             'green' if count_descs == len(text_attributes) else 'red' if not count_descs else 'orange')
         if varitem.is_verified:
-            id_text += '<br>' + pif.ren.fmt_check('black')
+            id_text += '<br>' + useful.sym.check('black')
             if varitem.is_wrong_id:
-                id_text += '<br>' + pif.ren.fmt_x('red')
+                id_text += '<br>' + useful.sym.x('red')
     else:
-        id_text += pif.ren.format_link(f'?mod={varitem.mod_id}&var={varitem.var}', varitem.var.upper())
+        id_text += useful.fmt.link(f'/id/{varitem.mod_id}/{varitem.var}/', varitem.var.upper())
     id_text += '</center>'
 
     def show_list(descs):
         def show_det(x):
             return '; '.join([y.replace('~', ':') for y in x.split('|')])
 
-        return '<br>'.join(['<span class="{}">{}: {}</span>\n'.format(
-            ("diff" if prev and varitem.get_attr(k) != prev.get_attr(k, varitem.get_attr(k)) else "same"),
-            attributes[k]['title'], show_det(varitem.get_attr(k)))
-            for k in sorted(descs, key=lambda x: attributes[x]['title'])])
+        def diff_cls(k):
+            return "diff" if prev and varitem.get_attr(k) != prev.get_attr(k, varitem.get_attr(k)) else "same"
+
+        return '<br>'.join([f'<span class="{diff_cls(k)}">{attributes[k]['title']}: {show_det(varitem.get_attr(k))}</span>\n'
+                            for k in sorted(descs, key=lambda x: attributes[x]['title'])])
 
     desc_text = '<div class="varentry">' + varitem.text_description + '</div>\n'
     desc_text += show_list(infs['desc1'])
     if infs['desc2']:
-        desc_text += '<hr>'
-        desc_text += show_list(infs['desc2'])
+        desc_text += '<hr>' + show_list(infs['desc2'])
 
     det_text = show_list(infs['dets1'])
     if infs['dets2']:
-        det_text += '<hr>'
-        det_text += show_list(infs['dets2'])
+        det_text += '<hr>' + show_list(infs['dets2'])
 
-    pic_text = f'<center><a href="{varitem._lnk}">{varitem._picture}</a>'
+    pic_text = f'<center>{useful.fmt.link(varitem._lnk, varitem._picture)}'
     note_text = ''
     if edit:  # pragma: no cover
         cat_v = set(varitem.category)
@@ -1100,16 +1094,16 @@ def do_var_for_list(pif, edit, manitem, varitem, attributes, varsels, prev, cred
         if varitem.date:
             note_text += (
                 f"{attributes['date']['title']}: " +
-                pif.ren.format_link(f'msearch.cgi?date=1&dt={varitem.date}', varitem.date))
+                useful.fmt.link(f'/search/date/{varitem.date}/', varitem.date))
         note_text += f'Import: {varitem.imported}, {varitem.imported_from}-{varitem.imported_var}<br>'
         note_text += 'Show: ' + pif.form.put_text_input(
             "picture_id." + varitem.var, 8, value=varitem.picture_id if varitem.picture_id != varitem.var else '',
             also={'class': 'bggray' if varitem.picture_id != varitem.var else 'bgok'})
         if varitem.picture_id != varitem.var:
             note_text += '<span class="warning">'
-        for sz in mbdata.image_size_types:
-            if os.path.exists(useful.relpath('.', config.IMG_DIR_VAR, f'{sz}_{varitem.pic_file_name}.jpg')):
-                note_text += sz.upper() + ' '
+        for sz in mbdata.ImgSiz.sizes():
+            if os.path.exists(useful.fil.relpath('.', config.ImgDir.VAR.top, f'{sz}_{varitem.pic_file_name}.jpg')):
+                note_text += f'{sz.upper()} '
         if varitem.picture_id != varitem.var:
             note_text += '</span>'
             phcred = credits.get(f'{varitem.pic_file_name}', '')
@@ -1132,7 +1126,7 @@ def do_var_for_list(pif, edit, manitem, varitem, attributes, varsels, prev, cred
 
     if varitem.iattrs['logo_type']:
         for logo in varitem.iattrs['logo_type']:
-            pic_text += pif.ren.format_image_icon('l_base-' + logo, mbdata.base_logo_dict.get(logo, '')) + ' '
+            pic_text += pif.ren.img.format_icon(f'l_base-{logo}', mbdata.BaseLogo.get(logo, '')) + ' '
     else:
         pic_text += ' '
     if varitem._categories:
@@ -1150,23 +1144,23 @@ def do_var_for_list(pif, edit, manitem, varitem, attributes, varsels, prev, cred
 
 def quickie_modal(pif, mod_id, var_id, field):
     img_id = f'{mod_id}-{var_id}'.lower()
-    img = pif.ren.find_image_path(img_id, prefix=field[0], pdir=config.IMG_DIR_VAR)
+    img = pif.ren.img.find_path(img_id, prefix=field[0], pdir=config.ImgDir.VAR.top)
     modal = show_var_image(pif, None, img, '', '', '')
     if modal:
         return (f'''<br><span onclick="init_modal('v.{field}');" '''
                 f'class="modalbutton">{pif.form.put_text_button(field)}</span>\n'
-                f"{pif.ren.format_modal('v.' + field, modal)}\n")
+                f"{useful.fmt.modal('v.' + field, modal)}\n")
     return ''
 
 
 # mbdata.ListType.LARGE mbdata.ListType.EDITOR listix
 def do_model_list(pif, manitem, vsform, dvars, photogs):
-    llistix = render.Listix(id='vars', section=[])
+    llistix = render.Listix(id='vars', section=[], container='vars')
 
-    edit = vsform.display_type == mbdata.ListType.EDITOR and pif.is_allowed('a')
+    edit = vsform.display_type == mbdata.ListType.EDITOR.value and pif.is_allowed('a')
     credits = {x['photo_credit.name'].lower(): x['photographer.id']
                for x in pif.dbh.fetch_photo_credits_for_vars(
-        path=config.IMG_DIR_VAR[1:], name=manitem.id, verbose=False)}
+        path=config.ImgDir.VAR.rel, name=manitem.id, verbose=False)}
     prev = None
     if edit:  # pragma: no cover
         list_columns.append('Notes')
@@ -1189,18 +1183,18 @@ def do_model_list(pif, manitem, vsform, dvars, photogs):
             llistix.section.append(lsec)
 
     llistix.footer = (related_casting_links(
-        pif, manitem.id, url=f"vars.cgi?{mbdata.ListType.EDITOR if edit else mbdata.ListType.LARGE}=1&mod=") +
-        '<br>' + pif.ren.format_button_link("show as grid", f'vars.cgi?mod={manitem.id}'))
+        pif, manitem.id, url=f"/id/{manitem.id}/vars/?{mbdata.ListType.EDITOR if edit else mbdata.ListType.LARGE}=1") +
+        '<br>' + useful.fmt.button("show as grid", f'/id/{manitem.id}/vars/'))
     return llistix
 
 
 # mbdata.ListType.DETAIL listix
 def do_model_detail(pif, manitem, vsform, dvars, photogs):
     mod_id = manitem.id
-    llistix = render.Listix(id='vars')
+    llistix = render.Listix(id='vars', container='vars')
 
     credits = {x['photo_credit.name'].lower(): x['photographer.id']
-               for x in pif.dbh.fetch_photo_credits_for_vars(path=config.IMG_DIR_VAR[1:], name=mod_id, verbose=False)}
+               for x in pif.dbh.fetch_photo_credits_for_vars(path=config.ImgDir.VAR.rel, name=mod_id, verbose=False)}
     mack = sorted(pif.dbh.fetch_aliases(mod_id, type_id='mack'), key=lambda x: -x['alias.flags'])
     mack = mack[0]['alias.id'] if mack else 'All Models'
 
@@ -1228,7 +1222,7 @@ def do_model_detail(pif, manitem, vsform, dvars, photogs):
                 lsec.count = f'{len(lran.entry)} entr{"ies" if len(lran.entry) > 1 else "y"}'
                 lsec.range.append(lran)
                 llistix.section.append(lsec)
-    llistix.footer = related_casting_links(pif, mod_id, url="vars.cgi?vdt=1&mod=")
+    llistix.footer = related_casting_links(pif, mod_id, url=f"/id/{mod_id}/vars/?vdt=1")
     return llistix
 
 
@@ -1256,16 +1250,16 @@ def do_model_descriptions(pif, manitem, vsform, dvars, photogs):
     return render.Listix(id='vars', section=[render.Section(
         id='dt_d', name=str(mack), colist=columns, headers=headers, header='<br>' + ', '.join(columns),
         count=f'{len(dvars)} entr{"ies" if len(dvars) > 1 else "y"}',
-        footer=related_casting_links(pif, mod_id, url="vars.cgi?vdt=1&mod="),
+        footer=related_casting_links(pif, mod_id, url=f"/id/{mod_id}/vars/?vdt=1"),
         range=[render.Range(id='ran', entry=[do_var_descriptions(pif, x) for _, x in sorted(dvars.items())])]
-    )])
+    )], container='vars')
 
 
 def related_casting_links(pif, mod_id, url):
     var_id_set = set()
     related = set()
     for cr in pif.dbh.fetch_casting_relateds(section_id='single', mod_id=mod_id):
-        if cr['casting_related.flags'] & config.FLAG_CASTING_RELATED_SHARED:
+        if cr['casting_related.flags'] & config.Flag.CASTING_RELATED_SHARED:
             var_id_set.add(cr['casting_related.related_id'])
         else:
             related.add(cr['casting_related.related_id'])
@@ -1273,11 +1267,11 @@ def related_casting_links(pif, mod_id, url):
     ostr = ''
     if var_id_set:
         ostr += 'Shares variation IDs with: ' + ', '.join(
-            [pif.ren.format_link(url + x, x) for x in sorted(var_id_set)])
+            [useful.fmt.link(url, x) for x in sorted(var_id_set)])
         if related:
             ostr += '<br>'
     if related:
-        ostr += 'Related castings: ' + ', '.join([pif.ren.format_link(url + x, x) for x in sorted(related)])
+        ostr += 'Related castings: ' + ', '.join([useful.fmt.link(url, x) for x in sorted(related)])
     return ostr
 
 
@@ -1288,7 +1282,7 @@ def do_model_checklist(pif, manitem, vsform, dvars, photogs):
 
 # mbdata.ListType.THUMBNAIL
 def do_model_thumbnail(pif, manitem, vsform, dvars, photogs):
-    llineup = render.Matrix(id='vars', section=[])
+    llineup = render.Matrix(id='vars', section=[], container='vars')
 
     for code in vsform.codes:
         lsec = render.Section(id=f'code_{code} dt_g', name=f'Code {code} Models', switch=code != 1, columns=4)
@@ -1309,8 +1303,8 @@ def do_model_thumbnail(pif, manitem, vsform, dvars, photogs):
 # mbdata.ListType.NORMAL
 def do_model_grid(pif, manitem, vsform, dvars, photogs):
     llineup = render.Matrix(
-        id='vars', footer='<br>' + pif.ren.format_button_link("show as list", f'vars.cgi?lrg=1&mod={manitem.id}')
-    )
+        id='vars', footer='<br>' + useful.fmt.button("show as list", f'/id/{manitem.id}/vars/', args={'lrg': 1}),
+        container='grid')
 
     for code in vsform.codes:
         lsec = render.Section(id=f'code_{code} dt_g', name=f'Code {code} Models', switch=code != 1, columns=4)
@@ -1346,59 +1340,59 @@ def reduce_vs(vs):
     return varsel
 
 
-def save_model(pif, mod_id):
+def save_model(pif, mod):
     for key in pif.form.keys(start='picture_id.'):
         if key[11:] == pif.form.get_str(key):
-            useful.write_message('pic', key[11:], 'clear')
-            pif.dbh.update_variation({'picture_id': pif.form.get_str(key)}, {'mod_id': mod_id, 'var': ''})
+            useful.msg.write('pic', key[11:], 'clear')
+            pif.dbh.update_variation({'picture_id': pif.form.get_str(key)}, {'mod_id': mod.id, 'var': ''})
         else:
-            useful.write_message('pic', key[11:], pif.form.get_str(key))
-            pif.dbh.update_variation({'picture_id': pif.form.get_str(key)}, {'mod_id': mod_id, 'var': key[11:]})
+            useful.msg.write('pic', key[11:], pif.form.get_str(key))
+            pif.dbh.update_variation({'picture_id': pif.form.get_str(key)}, {'mod_id': mod.id, 'var': key[11:]})
     for key in pif.form.keys(start='var_sel.'):
         varsel = reduce_vs(pif.form.get_str(key))
-        useful.write_message('vs', key, pif.form.get_str(key), '/', varsel)
-        pif.dbh.update_variation_selects_for_variation(mod_id, key[8:], varsel)
+        useful.msg.write('vs', key, pif.form.get_str(key), '/', varsel)
+        pif.dbh.update_variation_selects_for_variation(mod.id, key[8:], varsel)
     for var in pif.form.roots(start='phcred.'):
         phcred = pif.form.get_str('phcred.' + var)
         if phcred:
-            useful.write_message('phcred', mod_id, var, f"'{phcred}'<br>")
+            useful.msg.write('phcred', mod.id, var, f"'{phcred}'<br>")
             pif.ren.message(
-                'Credit added: ', pif.dbh.write_photo_credit(phcred, config.IMG_DIR_VAR[1:], mod_id, var))
+                'Credit added: ', pif.dbh.write_photo_credit(phcred, config.ImgDir.VAR.rel, mod.id, var))
     phcred = pif.form.get_str('phcred')
     if phcred:
-        useful.write_message('phcred', mod_id, f"'{phcred}'<br>")
-        pif.ren.message('Credit added: ', pif.dbh.write_photo_credit(phcred, config.IMG_DIR_MAN[1:], mod_id))
-    attrs = {x['attribute_name']: x['id'] for x in pif.dbh.depref('attribute', pif.dbh.fetch_attributes(mod_id))}
+        useful.msg.write('phcred', mod.id, f"'{phcred}'<br>")
+        pif.ren.message('Credit added: ', pif.dbh.write_photo_credit(phcred, config.ImgDir.MAN.rel, mod.id))
+    attrs = {x['attribute_name']: x['id'] for x in pif.dbh.depref('attribute', pif.dbh.fetch_attributes(mod.id))}
     for key in pif.form.roots(end='.var'):
-        pass  # save_variation(pif, mod_id, key) - keys are backwards!  argh
+        pass  # save_variation(pif, mod, key) - keys are backwards!  argh
         attr_dict = pif.form.get_dict(start=key + '.')
         var_dict = {x: attr_dict.get(x, '') for x in detail_attributes + ['var']}
         det_dict = {attrs[x]: attr_dict[x] for x in attr_dict if x not in var_dict}
         # key of det_dict has to be attr.id, not attr.name
-        var_dict['mod_id'] = mod_id
+        var_dict['mod_id'] = mod.id
 
-        useful.write_message(
+        useful.msg.write(
             'var_dict', var_dict,
-            pif.dbh.write('variation', var_dict, {'mod_id': mod_id, 'var': key}, tag="UpdateVarEdit"))
-        useful.write_message('det_dict', det_dict, pif.dbh.update_details(mod_id, key, det_dict))
+            pif.dbh.write('variation', var_dict, {'mod_id': mod.id, 'var': key}, tag="UpdateVarEdit"))
+        useful.msg.write('det_dict', det_dict, pif.dbh.update_details(mod.id, key, det_dict))
         # pif.dbh.write('variation', var_dict)
         # for attr in det_dict:
         #     pif.dbh.write('detail', {'mod_id': var_dict['mod_id'], 'var_id': var_dict['var'],
         #                   'attr_id': str(attributes[attr]['id']), 'description': det_dict[attr]})
-        pif.dbh.recalc_description(mod_id)
+        mod.recalc_description(pif)
 
 
 def mangle_variation(pif, varitem, cats):
     vcats = varitem._catlist = sorted(set([x.vs_cat for x in varitem.vs] + varitem.category))
-    varitem._code = 2 if any([x in cats and (cats[x]['flags'] & config.FLAG_MODEL_CODE_2) for x in vcats]) else 1
-    varitem.link = f'?mod={varitem.mod_id}&var={varitem.var}'
+    varitem._code = 2 if any([x in cats and (cats[x]['flags'] & config.Flag.MODEL_CODE_2) for x in vcats]) else 1
+    varitem.link = f'/id/{varitem.mod_id}/{varitem.var}/'
     pic_id = varitem.picture_id
 
-    img = pif.ren.find_image_path([varitem.mod_id], nobase=True,
-                                  vars=pic_id if pic_id else varitem.var, prefix=mbdata.IMG_SIZ_SMALL)
+    img = pif.ren.img.find_path([varitem.mod_id], nobase=True,
+                                vars=pic_id if pic_id else varitem.var, prefix=mbdata.ImgSiz.SMALL.value)
     varitem._has_pic = bool(img)
-    varitem._picture = (pif.ren.fmt_img_src(img, also={'title': varitem.var}) if img else
-                        pif.ren.fmt_no_pic(True, mbdata.IMG_SIZ_SMALL))
+    varitem._picture = (pif.ren.img.format_src(img, also={'title': varitem.var}) if img else
+                        pif.ren.img.format_no_pic(True, mbdata.ImgSiz.SMALL.value))
 
     varitem._categories = sorted([cats[x]['name'] for x in vcats if x in cats])
     varitem.categories = '<br>'.join(sorted(set([cats[x]['name'] for x in vcats if x in cats])))
@@ -1462,18 +1456,18 @@ def do_model_csv(pif, manitem, vsform, dvars, photogs):
 def show_casting(pif, manitem):
     mod_id = manitem.id
     vsform = VarSearchForm(pif, manitem).read(pif.form)
-    pif.ren.print_html(mbdata.get_mime_type(vsform.display_type))  # (mbdata.get_mime_type(listtype))
+    pif.ren.set_content_type(mbdata.ListType.get_mime_type(vsform.display_type))
     manitem._catdefs = categories = {x['id']: x for x in pif.dbh.fetch_categories()}
     cates = set()
     mvars = dict()
     fvars = dict()
-    libdir = useful.relpath('.', config.LIB_MAN_DIR, mod_id.lower()) if pif.is_allowed('u') else (
+    libdir = useful.fil.relpath(config.LibDir.MAN.rel, mod_id.lower()) if pif.is_allowed('u') else (
         '.' + config.INC_DIR)
-    uplink = ('upload.cgi?d={0._dir}&m={0.mod_id}&v={0.var}' if pif.is_allowed('u') else
-              'upload.cgi?m={0.mod_id}&v={0.var}')
     for varitem in retrieve_varitems(pif, mod_id, categories):
         varitem._dir = libdir
-        varitem._lnk = uplink.format(varitem)
+        varitem._lnk = (
+            f'/upload/?d={varitem._dir}&m={varitem.mod_id}&v={varitem.var}' if pif.is_allowed('u') else
+            f'/upload/?m={varitem.mod_id}&v={varitem.var}')
         cates.update(varitem._catlist)
         mvars[varitem.var] = varitem
         if vsform.model_match(varitem):
@@ -1484,49 +1478,48 @@ def show_casting(pif, manitem):
     form_values['category'] = list(cates)
     # hide private?
     photogs = [(x['id'], x['name']) for x in pif.dbh.fetch_photographers()]
-    phcred = pif.dbh.fetch_photo_credit('.' + config.IMG_DIR_MAN, mod_id)
+    phcred = pif.dbh.fetch_photo_credit(config.ImgDir.MAN.rel, mod_id)
 
     formatter = {
-        mbdata.ListType.NORMAL: do_model_grid,
-        mbdata.ListType.LARGE: do_model_list,
-        mbdata.ListType.DETAIL: do_model_detail,
-        mbdata.ListType.DESCR: do_model_descriptions,
-        mbdata.ListType.EDITOR: do_model_list,
-        # mbdata.ListType.ADMIN: do_model_editor,
-        mbdata.ListType.CHECKLIST: do_model_checklist,
-        mbdata.ListType.THUMBNAIL: do_model_thumbnail,
-        # mbdata.ListType.TEXT:
-        mbdata.ListType.CSV: do_model_csv,
-        mbdata.ListType.JSON: do_model_json,
+        mbdata.ListType.NORMAL.value: do_model_grid,
+        mbdata.ListType.LARGE.value: do_model_list,
+        mbdata.ListType.DETAIL.value: do_model_detail,
+        mbdata.ListType.DESCR.value: do_model_descriptions,
+        mbdata.ListType.EDITOR.value: do_model_list,
+        # mbdata.ListType.ADMIN.value: do_model_editor,
+        mbdata.ListType.CHECKLIST.value: do_model_checklist,
+        mbdata.ListType.THUMBNAIL.value: do_model_thumbnail,
+        # mbdata.ListType.TEXT.value:
+        mbdata.ListType.CSV.value: do_model_csv,
+        mbdata.ListType.JSON.value: do_model_json,
     }
 
     llineup = formatter.get(vsform.display_type, do_model_grid)(pif, manitem, vsform, fvars, photogs)
-    if vsform.display_type in mbdata.mime_types:
+    if mbdata.ListType.get_mime_type(vsform.display_type) != 'text/html':
         return llineup
 
-    img = pif.ren.format_image_required(mod_id, largest=mbdata.IMG_SIZ_MEDIUM, pdir=config.IMG_DIR_MAN)
+    img = pif.ren.img.format_required(mod_id, largest=mbdata.ImgSiz.MEDIUM.value, pdir=config.ImgDir.MAN.top)
     phcred = phcred.get('photographer.id', '') if phcred else ''
 
     footer = ''
     if pif.is_allowed('a'):  # pragma: no cover
-        footer += pif.form.put_button_input('list', mbdata.ListType.LARGE)
-        if vsform.display_type in (mbdata.ListType.LARGE, mbdata.ListType.EDITOR,):
+        footer += pif.form.put_button_input('list', mbdata.ListType.LARGE.value)
+        if vsform.display_type in (mbdata.ListType.LARGE.value, mbdata.ListType.EDITOR.value,):
             img += f'<div class="{bgclass(phcred)}">Credit: '
             img += pif.form.put_select("phcred", photogs, selected=phcred, blank='') + '</div>'
             footer += pif.form.put_button_input('save')
-        # footer += pif.ren.format_button_link("add", 'vars.cgi?edt=1&mod=%s&add=1' % mod_id)
-        footer += pif.ren.format_button_link("add", f'mass.cgi?tymass=var&mod_id={mod_id}')
-        footer += pif.ren.format_button_link("casting", pif.dbh.get_editor_link('casting', id=mod_id))
-        footer += pif.ren.format_button_link("recalc", f'?recalc=1&mod={mod_id}')
+        footer += useful.fmt.button("add", '/mass/var/', args={'mod_id': mod_id})
+        footer += useful.fmt.button("casting", useful.fmt.editor_link('casting', id=mod_id))
+        footer += useful.fmt.button("recalc", f'/id/{mod_id}/recalc/')
     if pif.is_allowed('u'):  # pragma: no cover
-        footer += pif.ren.format_button_link("upload", f'upload.cgi?d={libdir}&m={mod_id}')
-        footer += pif.ren.format_button_link("pictures", f'traverse.cgi?d={libdir}')
+        footer += useful.fmt.button("upload", '/upload/', args={'d': libdir, 'm': mod_id})
+        footer += useful.fmt.button("pictures", '/traverse/', args={'d': libdir})
 
     # ------- render ------------------------------------
 
     pif.ren.set_page_extra(pif.ren.reset_button_js + pif.ren.increment_select_js +
                            pif.ren.toggle_display_js + pif.ren.modal_js)
-    pif.ren.set_button_comment(pif, f'man={mod_id}&var={vsform.varl}')
+    pif.ren.set_button_comment(pif, {'man': mod_id, 'var_id': vsform.varl})
     context = {
         'image': img,
         'notes': manitem.notes.replace(';', '; '),
@@ -1535,7 +1528,8 @@ def show_casting(pif, manitem):
         'search_object': vsform.show_search_object(),
         'verbose': vsform.verbose,
         'show_as_list': vsform.display_type in (
-            mbdata.ListType.LARGE, mbdata.ListType.EDITOR, mbdata.ListType.DETAIL, mbdata.ListType.DESCR),
+            mbdata.ListType.LARGE.value, mbdata.ListType.EDITOR.value,
+            mbdata.ListType.DETAIL.value, mbdata.ListType.DESCR.value),
         'mod_id': mod_id,
         'var_search_form': vsform.write(pif, form_values),
         'var_search_visible': pif.form.put_button_input_visibility("varsearch", True),
@@ -1547,22 +1541,24 @@ def get_man_id(pif):
     return ''
 
 
-@basics.web_page
-def main(pif):
+@basics.cgi_page
+def cgi_main(pif):
     if pif.form.get_bool('random'):
         man_id, var_id = pif.dbh.fetch_variation_random()
-        raise useful.Redirect(f'/cgi-bin/vars.cgi?mod={man_id}&var={var_id}')
-    else:
-        man_id = get_man_id(pif) if pif.form.get_bool('mbusa') else pif.form.get_id('mod')
-        var_id = pif.form.get_id('var')
+        raise useful.Redirect(f'/id/{man_id}/{var_id}/')
+    man_id = get_man_id(pif) if pif.form.get_bool('mbusa') else pif.form.get_id('mod')
+    var_id = pif.form.get_id('var')
+    return main(pif, man_id, var_id)
 
+
+def main(pif, man_id, var_id=None):
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
-    pif.ren.hierarchy_append('/cgi-bin/single.cgi', 'By ID')
-    pif.ren.hierarchy_append(f'/cgi-bin/single.cgi?id={man_id}', man_id)
-    pif.ren.hierarchy_append(f'/cgi-bin/vars.cgi?mod={man_id}', 'Variations')
+    pif.ren.hierarchy_append('/database/', 'Database')
+    pif.ren.hierarchy_append('/database/#id', 'By ID')
+    pif.ren.hierarchy_append(f'/id/{man_id}/', man_id)
+    pif.ren.hierarchy_append(f'/id/{man_id}/vars/', 'Variations')
 
-    man = dict()
+    man = {}
     if man_id:
         man = pif.dbh.fetch_casting(man_id, extras=True)
         if not man:
@@ -1579,12 +1575,12 @@ def variation_list(pif, man):
     manitem = models.ManItem(man)
     pif.ren.title = f'{manitem.casting_type} {manitem.id}: {manitem.name} - Variations'
     if pif.form.has("save"):
-        save_model(pif, manitem.id)
+        save_model(pif, manitem)
     elif pif.form.has('recalc'):
-        pif.dbh.recalc_description(manitem.id)
-    # mbdata.ListType.TEXT
-    # mbdata.ListType.CSV
-    # mbdata.ListType.JSON
+        manitem.recalc_description(pif)
+    # mbdata.ListType.TEXT.value
+    # mbdata.ListType.CSV.value
+    # mbdata.ListType.JSON.value
     return show_casting(pif, manitem)
 
 
@@ -1595,12 +1591,12 @@ def action(pif, manitem, var_id):
         var_id = ''
     elif pif.form.has("save"):
         var_id = pif.form.get_str('ovar')
-        save_variation(pif, manitem.id, var_id)
+        save_variation(pif, manitem, var_id)
         var_id = ''
     elif pif.form.has("add"):
         var_id = var_id or 'unset'
         edit = addnew = True
-    elif pif.form.has(mbdata.ListType.EDITOR):
+    elif pif.form.has(mbdata.ListType.EDITOR.value):
         edit = True
     elif pif.form.has("rmpic"):
         remove_picture(pif, manitem.id, var_id)
@@ -1612,10 +1608,9 @@ def action(pif, manitem, var_id):
 def single_variation(pif, man, var_id):
     manitem = models.ManItem(man)
     manitem._catdefs = dict()
-    pif.ren.hierarchy_append(f'/cgi-bin/vars.cgi?mod={manitem.id}&var={var_id}', var_id)
-    # pif.ren.print_html()
+    pif.ren.hierarchy_append(f'/id/{manitem.id}/{var_id}/', var_id)
 
-    var_id = mbdata.normalize_manitem_var_id(manitem, var_id)
+    var_id = manitem.normalize_var_id(var_id)
     pif.ren.title = f'{manitem.casting_type} {manitem.id}: {manitem.name} - Variation {var_id}'
 
     var_id, edit, addnew = action(pif, manitem, var_id)
@@ -1625,24 +1620,15 @@ def single_variation(pif, man, var_id):
     return show_casting(pif, manitem)
 
 
-# ----- msearch -------------------------------------------
+# ----- vsearch -------------------------------------------
 
 
-vfields = {'base': 'text_base', 'body': 'text_body', 'interior': 'text_interior', 'wheels': 'text_wheels',
-           'windows': 'text_windows', 'with': 'text_with', 'text': 'text_text',
-           'cat': 'category', 'date': 'date', 'area': 'area', 'note': 'note'}
-cfields = {'casting': 'rawname'}
+@basics.cgi_page
+def cgi_run_var_search(pif):
 
+    if not pif.form.has('ask'):
+        return var_search(pif)
 
-@basics.web_page
-def run_search(pif):
-    pif.ren.print_html()
-    if pif.form.has('ask'):
-        return var_search_ask(pif)
-    return var_search(pif)
-
-
-def var_search_ask(pif):
     mod_id = pif.form.get_str('id')
     model = pif.dbh.fetch_casting(mod_id)
     if not model:
@@ -1661,6 +1647,12 @@ def var_search_ask(pif):
     return pif.ren.format_template('vsearchask.html', **context)
 
 
+vfields = {'base': 'text_base', 'body': 'text_body', 'interior': 'text_interior', 'wheels': 'text_wheels',
+           'windows': 'text_windows', 'with': 'text_with', 'text': 'text_text',
+           'cat': 'category', 'date': 'date', 'area': 'area', 'note': 'note'}
+cfields = {'casting': 'rawname'}
+
+
 def get_codes(pif):
     codes = pif.form.get_list('codes')
     for code in codes:
@@ -1669,10 +1661,10 @@ def get_codes(pif):
     return codes
 
 
-# http://beta.bamca.org/cgi-bin/vsearch.cgi?body=&windows=&cat=&base=wheelstrip&interior=&wheels=&casting=&codes=3&start=100
+# vsearch.cgi?body=&windows=&cat=&base=wheelstrip&interior=&wheels=&casting=&codes=3&start=100
 def var_search(pif):
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
+    pif.ren.hierarchy_append('/database/', 'Database')
     pif.ren.hierarchy_append(pif.request_uri, 'Variation Search')
     pif.ren.title = 'Models matching: ' + ' '.join(pif.form.search('query'))
     varsq = {vfields[x]: pif.form.search(x) for x in vfields}
@@ -1680,37 +1672,45 @@ def var_search(pif):
     codes = get_codes(pif)
     if codes is None:
         raise useful.SimpleError("This submission was not created by the form provided.", status=406)
+    pif.ren.set_button_comment(pif, keys={'casting': 'casting', 'base': 'base', 'body': 'body',
+                                          'interior': 'interior', 'wheels': 'wheels', 'windows': 'windows'})
 
     pif.ren.comment('varsq', varsq, 'castq', castq, 'codes', codes)
     mods = pif.dbh.fetch_variation_query(varsq, castingq=castq, codes=codes)
     mods.sort(key=lambda x: x['v.mod_id'] + '-' + x['v.var'])
     nmods = len(mods)
 
-    llineup = render.Matrix(note=f'{nmods} variations found matching search', columns=4, tail=['', ''])
     start = pif.form.get_int('start')
     mods = mods[start:start + mbdata.modsperpage]
-    sect = pif.dbh.fetch_sections({'page_id': pif.page_id})[0]
-    lran = render.Range()
-    for mod in mods:
-        mod['name'] = mod['base_id.rawname'].replace(';', ' ')
-        lran.entry.append(render.Entry(text=mbmods.add_model_var_table_pic_link(pif, mod)))
-    lsec = render.Section(section=sect, range=[lran], columns=4)
-    llineup.section = [lsec]
+    sect = pif.dbh.fetch_sections(page_id=pif.page_id)[0]
     qf = pif.form.reformat(vfields) + '&' + pif.form.reformat(cfields)
     if pif.ren.verbose:
         qf += '&verbose=1'
     for code in codes:
         qf += f'&codes={code}'
-    if start > 0:
-        llineup.tail[1] += pif.ren.format_button_link(
-            "previous", f'vsearch.cgi?{qf}&start={max(start - mbdata.modsperpage, 0)}') + ' '
-    if start + mbdata.modsperpage < nmods:
-        llineup.tail[1] += pif.ren.format_button_link(
-            "next", f'vsearch.cgi?{qf}&start={min(start + mbdata.modsperpage, nmods)}')
 
-    pif.ren.set_button_comment(pif, keys={'casting': 'casting', 'base': 'base', 'body': 'body',
-                                          'interior': 'interior', 'wheels': 'wheels', 'windows': 'windows'})
-    return pif.ren.format_template('simplematrix.html', llineup=llineup.prep())
+    def prep_mod(mdict):
+        mdict['img'] = pif.ren.img.format_required(
+            mdict['v.mod_id'], prefix=mbdata.ImgSiz.SMALL.value, nobase=True,
+            vars=mdict.get('v.picture_id') or mdict['v.var'])
+        mdict['link'] = f"/id/{mdict['v.mod_id']}/{mdict['v.var']}/"
+        mdict['name'] = mdict['base_id.rawname'].replace(';', ' ')
+        mdict['shown_id'] = f'{mdict["v.mod_id"]}-{mdict["v.var"]}'
+        mdict['description'] = mdict['v.text_description']
+        return mdict
+
+    llineup = render.Matrix(
+        note=f'{nmods} variations found matching search', columns=4, tail=['', ''], container='grid', section=[
+            render.Section(section=sect, columns=4, range=[
+                render.Range(entry=[render.Entry(data=prep_mod(x)) for x in mods])])])
+    if start > 0:
+        llineup.tail[1] += useful.fmt.button(
+            "previous", f'/id/vars/?start={max(start - mbdata.modsperpage, 0)}&{qf}') + ' '
+    if start + mbdata.modsperpage < nmods:
+        llineup.tail[1] += useful.fmt.button(
+            "next", f'/id/vars/?start={min(start + mbdata.modsperpage, nmods)}&{qf}')
+
+    return pif.ren.format_template('vsearch.html', matrix=llineup.prep())
 
 
 # ----- commands ------------------------------------------
@@ -1719,11 +1719,11 @@ def var_search(pif):
 def move_variation(pif, old_mod_id, old_var_id, new_mod_id, new_var_id, *args, **kwargs):  # pragma: no cover
     verbose = False
     if pif.argv:
-        useful.write_message('move_variation', old_mod_id, old_var_id, new_mod_id, new_var_id)
+        useful.msg.write('move_variation', old_mod_id, old_var_id, new_mod_id, new_var_id)
         verbose = True
         pif.dbh.set_verbose(True)
     if old_mod_id == new_mod_id and old_var_id == new_var_id:
-        useful.write_message('no change')
+        useful.msg.write('no change')
         return
     pif.dbh.update_variation({'mod_id': new_mod_id, 'var': new_var_id, 'imported_var': new_var_id},
                              {'mod_id': old_mod_id, 'var': old_var_id}, verbose=verbose)
@@ -1734,8 +1734,8 @@ def move_variation(pif, old_mod_id, old_var_id, new_mod_id, new_var_id, *args, *
     old_attrs = {x['attribute_name']: x for x in old_attrs}
     new_attrs = pif.dbh.depref('attribute', pif.dbh.fetch_attributes(new_mod_id))
     new_attrs = {x['attribute_name']: x for x in new_attrs}
-    useful.write_message(old_attrs)
-    useful.write_message(new_attrs)
+    useful.msg.write(old_attrs)
+    useful.msg.write(new_attrs)
     details = pif.dbh.fetch_details(old_mod_id, old_var_id, nodefaults=True).get(old_var_id, {})
     for detail in details:
         if detail in new_attrs:
@@ -1744,7 +1744,7 @@ def move_variation(pif, old_mod_id, old_var_id, new_mod_id, new_var_id, *args, *
             pif.dbh.update_detail({'attr_id': new_att_id, 'mod_id': new_mod_id, 'var_id': new_var_id},
                                   {'attr_id': old_att_id, 'mod_id': old_mod_id, 'var_id': old_var_id})
         else:
-            useful.write_message(f'cannot transfer {detail}="{details[detail]}"')
+            useful.msg.write(f'cannot transfer {detail}="{details[detail]}"')
 
     pif.dbh.write('variation_select', {'mod_id': new_mod_id, 'var_id': new_var_id},
                   where=f"var_id='{old_var_id}' and mod_id='{old_mod_id}'",
@@ -1763,7 +1763,7 @@ def swap_variations(pif, mod_id=None, var1=None, var2=None, *args, **kwargs):
 def copy_variation(pif, mod_id, old_var_id, new_var_id, *args, **kwargs):  # pragma: no cover
     # verbose = False
     if pif.argv:
-        useful.write_message('copy_variation', mod_id, old_var_id, new_var_id)
+        useful.msg.write('copy_variation', mod_id, old_var_id, new_var_id)
     if old_var_id == new_var_id:
         return
 
@@ -1778,14 +1778,14 @@ def run_search_command(pif, args):
     mods = pif.dbh.fetch_variations(args[0])
     mods.sort(key=lambda x: x['variation.var'])
     for mod in mods:
-        useful.write_message('%(mod_id)-8s|%(var)-5s|%(imported_from)-8s|%(text_description)-s' %
-                             pif.dbh.depref('variation', mod))
+        useful.msg.write('%(mod_id)-8s|%(var)-5s|%(imported_from)-8s|%(text_description)-s' %
+                         pif.dbh.depref('variation', mod))
 
 
 def verify(pif, flag, mod_id, *var_ids):
     # need to read the old flags and modify
-    flag = (config.FLAG_MODEL_VARIATION_VERIFIED if flag == 'v' else
-            config.FLAG_MODEL_VARIATION_VERIFIED | config.FLAG_MODEL_ID_INCORRECT if flag == 'i' else 0)
+    flag = (config.Flag.MODEL_VARIATION_VERIFIED if flag == 'v' else
+            config.Flag.MODEL_VARIATION_VERIFIED | config.Flag.MODEL_ID_INCORRECT if flag == 'i' else 0)
     var = {'variation.mod_id': mod_id, 'flags': flag}
     for var_id in var_ids:
         print('verify', mod_id, var_id)
@@ -1835,7 +1835,7 @@ def add_value(pif, mod_id=None, var_id=None, attribute=None, *args):
         print(pif.dbh.add_or_update_detail(
             {'description': value, 'mod_id': mod_id, 'var_id': var_id, 'attr_id': attr['id']},
             {'mod_id': mod_id, 'var_id': var_id, 'attr_id': attr['id']}, verbose=False))
-    pif.dbh.recalc_description(mod_id)
+    pif.dbh.make_man_item(mod).recalc_description(pif)
 
 
 def list_variations(pif, mod_id=None, var_id=None, *args, **kwargs):
@@ -1849,7 +1849,7 @@ def list_variations(pif, mod_id=None, var_id=None, *args, **kwargs):
                 print(fmt % item)
     else:
         for variation in pif.dbh.depref('variation', pif.dbh.fetch_variations(mod_id)):
-            useful.write_message('%5s: %s' % (variation['var'], variation['text_description']))
+            useful.msg.write('%5s: %s' % (variation['var'], variation['text_description']))
 
 
 def list_variation_pictures(pif, start=None, end=None, *args, **kwargs):
@@ -1885,12 +1885,12 @@ def list_variation_pictures(pif, start=None, end=None, *args, **kwargs):
         'M': 'M',
         'L': 'L',
     }
-    useful.write_message(fmt_str % row)
+    useful.msg.write(fmt_str % row)
     for mod_id in mod_ids[mod_ids.index(start):mod_ids.index(end) + 1]:
-        useful.write_message(
+        useful.msg.write(
             '--------------------------------------+-----------+-------+-------------------------------------------')
         mod = pif.dbh.fetch_casting(mod_id)
-        phcred = pif.dbh.fetch_photo_credit(path=config.IMG_DIR_MAN[1:], name=mod_id, verbose=False)
+        phcred = pif.dbh.fetch_photo_credit(path=config.ImgDir.MAN.rel, name=mod_id, verbose=False)
         row = {
             'ID': mod['id'],
             'Description': mod['name'],
@@ -1905,11 +1905,11 @@ def list_variation_pictures(pif, start=None, end=None, *args, **kwargs):
             'Wh': ' ',
             'Wi': ' ',
         }
-        row.update(check_picture_sizes(config.IMG_DIR_MAN, mod_id + '.jpg', mk_star))
-        useful.write_message(fmt_str % row)
+        row.update(check_picture_sizes(config.ImgDir.MAN.top, mod_id + '.jpg', mk_star))
+        useful.msg.write(fmt_str % row)
         credits = {x['photo_credit.name'].lower(): x['photographer.id']
                    for x in pif.dbh.fetch_photo_credits_for_vars(
-            path=config.IMG_DIR_VAR[1:], name=mod_id, verbose=False)}
+            path=config.ImgDir.VAR.rel, name=mod_id, verbose=False)}
         categories = {x.id: x for x in pif.dbh.fetch_categories()}
         for var in pif.dbh.fetch_variations(mod_id):
             varitem = mangle_variation(pif, pif.dbh.make_var_item(var), categories)
@@ -1924,23 +1924,23 @@ def list_variation_pictures(pif, start=None, end=None, *args, **kwargs):
                 'ID': varitem.mod_id + '-' + varitem.var,
                 'Description': varitem.text_description,
                 'Cat': cat,
-                'Ty': mbdata.var_types.get(ty_var, ty_var),
+                'Ty': mbdata.var_type_names.get(ty_var, ty_var),
                 'Cr': phcred,
                 'Pic': varitem.picture_id,
             }
-            row.update({mbmods.text_short_titles[k]: mk_star(has[k]) for k in has})
-            row.update(check_picture_sizes(config.IMG_DIR_VAR, varitem.mod_id + '-' + pic_id + '.jpg', mk_star))
-            # for sz in mbdata.image_size_types:
+            row.update({mbdata.AttrInfo.text_short_titles()[k]: mk_star(has[k]) for k in has})
+            row.update(check_picture_sizes(config.ImgDir.VAR.top, varitem.mod_id + '-' + pic_id + '.jpg', mk_star))
+            # for sz in mbdata.ImgSiz.sizes():
             #     row[sz.upper()] = mk_star(
-            #         os.path.exists(useful.relpath('.', config.IMG_DIR_VAR, sz + '_' + varitem.pic_file_name +
+            #         os.path.exists(useful.fil.relpath('.', config.ImgDir.VAR.top, sz + '_' + varitem.pic_file_name +
             #                           '.jpg')))
-            useful.write_message(fmt_str % row)
+            useful.msg.write(fmt_str % row)
 
 
 def check_picture_sizes(pdir, root, mk_star):
-    exists = [os.path.exists(useful.relpath('.', pdir, sz + '_' + root).lower()) for sz in mbdata.image_size_types]
+    exists = [os.path.exists(useful.fil.relpath('.', pdir, f'{sz}_{root}').lower()) for sz in mbdata.ImgSiz.sizes()]
     ret = {'_any': any(exists)}
-    ret.update(dict(zip([x.upper() for x in mbdata.image_size_types], [mk_star(x) for x in exists])))
+    ret.update(dict(zip([x.upper() for x in mbdata.ImgSiz.sizes()], [mk_star(x) for x in exists])))
     return ret
 
 
@@ -1959,13 +1959,13 @@ def fix_variation_type(pif, start=None, end=None, *args, **kwargs):
             wheres = pif.dbh.make_where(var.__dict__, cols=['mod_id', 'var'])
             ty_var = mbmods.calc_var_type(pif, var)
             if ty_var != var.variation_type:
-                useful.write_message('vt', var.mod_id, var.var, ty_var)
+                useful.msg.write('vt', var.mod_id, var.var, ty_var)
                 # pif.dbh.update_variation({'varation_type': ty_var}, {'mod_id': var.mod_id, 'var': var.var})
                 pif.dbh.write('variation', {'variation_type': ty_var}, wheres, modonly=True, tag='FixVarType')
-            if bool(ty_var == '2') != bool(var.flags & config.FLAG_MODEL_CODE_2):
-                useful.write_message('fl', var.mod_id, var.var, ty_var)
+            if bool(ty_var == '2') != bool(var.flags & config.Flag.MODEL_CODE_2):
+                useful.msg.write('fl', var.mod_id, var.var, ty_var)
                 pif.dbh.update_flag_sets(
-                    'variation', mask=config.FLAG_MODEL_CODE_2, enable=ty_var == '2', where=wheres, tag='UpdateC2')
+                    'variation', mask=config.Flag.MODEL_CODE_2, enable=ty_var == '2', where=wheres, tag='UpdateC2')
 
 
 def list_photo_credits(pif, photog_id=None):
@@ -1973,13 +1973,13 @@ def list_photo_credits(pif, photog_id=None):
     # hide private?
     photogs = [photog_id] if photog_id else sorted([x['id'] for x in pif.dbh.fetch_photographers()])
     # photogs = [photog_id] if photog_id else sorted([x.photographer.id
-    #                   for x in pif.dbh.fetch_photographers(config.FLAG_ITEM_HIDDEN)])
+    #                   for x in pif.dbh.fetch_photographers(config.Flag.ITEM_HIDDEN)])
     totals = {x: 0 for x in photogs}
     totals['mod_id'] = totals['main'] = totals['count'] = totals['model_type'] = ''
     fmt_str = '%(mod_id)-6s %(model_type)2s %(main)-4s %(count)7s | ' + ' '.join(['%%(%s)7s' % x for x in photogs])
     headers = {'mod_id': '', 'main': 'Main', 'count': 'Total', 'model_type': 'MT'}
     headers.update({x: x for x in photogs})
-    useful.write_message(fmt_str % headers)
+    useful.msg.write(fmt_str % headers)
     mod_ids = sorted(pif.dbh.fetch_casting_ids())
     if not start:
         start = mod_ids[0]
@@ -1988,10 +1988,10 @@ def list_photo_credits(pif, photog_id=None):
         end = start
     for mod_id in mod_ids[mod_ids.index(start):mod_ids.index(end) + 1]:
         mod = pif.dbh.fetch_casting(mod_id)
-        main_phcred = pif.dbh.fetch_photo_credit(path=config.IMG_DIR_MAN[1:], name=mod_id, verbose=False)
+        main_phcred = pif.dbh.fetch_photo_credit(path=config.ImgDir.MAN.rel, name=mod_id, verbose=False)
         credits = {x['photo_credit.name'].lower(): x['photographer.id']
                    for x in pif.dbh.fetch_photo_credits_for_vars(
-            path=config.IMG_DIR_VAR[1:], name=mod_id, verbose=False)}
+            path=config.ImgDir.VAR.rel, name=mod_id, verbose=False)}
         row = {x: 0 for x in photogs}
         row['mod_id'] = mod_id
         row['model_type'] = mod['model_type']
@@ -2001,7 +2001,7 @@ def list_photo_credits(pif, photog_id=None):
             if var['picture_id']:
                 continue
             ty_var, is_found, has = mbmods.calc_var_pics(pif, var)
-            if mbdata.var_types.get(ty_var, ty_var) == 'C2':
+            if mbdata.var_type_names.get(ty_var, ty_var) == 'C2':
                 continue
             phcred = credits.get(f"{var['mod_id']}-{var['var']}".lower(), '')
             row['count'] += 1
@@ -2011,8 +2011,8 @@ def list_photo_credits(pif, photog_id=None):
         for ph in photogs:
             if row[ph] == row['count']:
                 row[ph] = 'all'
-        useful.write_message(fmt_str % row)
-    useful.write_message(fmt_str % totals)
+        useful.msg.write(fmt_str % row)
+    useful.msg.write(fmt_str % totals)
 
 
 def count_photo_credits(pif):
@@ -2031,27 +2031,29 @@ def info(pif, fields=None, mod_id=None, var_id=None, *args, **kwargs):
         variation = pif.dbh.depref('variation', pif.dbh.fetch_variation(mod_id, var_id))
         if variation:
             if fields:
-                useful.write_message('|'.join([str(variation[f]) for f in fields]))
+                useful.msg.write('|'.join([str(variation[f]) for f in fields]))
             else:
-                useful.write_message('|'.join([str(variation[f]) for f in sorted(variation.keys())]))
+                useful.msg.write('|'.join([str(variation[f]) for f in sorted(variation.keys())]))
     else:
         for variation in pif.dbh.depref('variation', pif.dbh.fetch_variations(mod_id)):
             if fields:
-                useful.write_message('|'.join([str(variation[f]) for f in fields]))
+                useful.msg.write('|'.join([str(variation[f]) for f in fields]))
             else:
-                useful.write_message('|'.join([str(variation[f]) for f in sorted(variation.keys())]))
+                useful.msg.write('|'.join([str(variation[f]) for f in sorted(variation.keys())]))
 
 
 def add_variation(pif, mod_id=None, var_id=None, *args, **kwargs):  # pragma: no cover
     if mod_id and var_id:
-        new_var = {'body': ' '.join(args), 'imported_from': 'cl', 'imported_var': var_id}
-        new_var.update(kwargs)
-        var = pif.dbh.fetch_variation(mod_id, var_id)
-        if var:
-            print('That variation already exists!', mod_id, var_id)
-        else:
-            pif.dbh.insert_variation(mod_id, var_id, new_var)
-            pif.dbh.recalc_description(mod_id)
+        mod = pif.dbh.make_man_item(pif.dbh.fetch_casting(mod_id))
+        if mod:
+            new_var = {'body': ' '.join(args), 'imported_from': 'cl', 'imported_var': var_id}
+            new_var.update(kwargs)
+            var = pif.dbh.fetch_variation(mod_id, var_id)
+            if var:
+                print('That variation already exists!', mod_id, var_id)
+            else:
+                pif.dbh.insert_variation(mod_id, var_id, new_var)
+                mod.recalc_description(pif)
 
 
 def fix_var(pif):
@@ -2149,10 +2151,10 @@ def check_var_cats(pif, *mod_id_list):
 
 def check_var_data(pif, *mod_id_list):
     db_cats = set([x['id'] for x in pif.dbh.fetch_category_counts()])
-    mods = pif.dbh.fetch_casting_list()
-    mods.sort(key=lambda x: x['casting.id'])
+    mods = pif.dbh.make_man_items(pif.dbh.fetch_casting_list())
+    mods.sort(key=lambda x: x.id)
     for mod in mods:
-        mod_id = mod['casting.id']
+        mod_id = mod.id
         if mod_id_list and mod_id not in mod_id_list:
             continue
         mod_ids = [mod_id]
@@ -2163,7 +2165,7 @@ def check_var_data(pif, *mod_id_list):
             vid = var['variation.var']
             if var['variation.picture_id'] and var['variation.picture_id'].lower() not in var_id_list:
                 print('*** picture_id', mod_id, vid, var['variation.picture_id'])
-            nid = mbdata.normalize_var_id(mod, vid)
+            nid = mod.normalize_var_id(vid)
             cats = set(var['variation.category'].split())
             if nid != vid:
                 print('*** id mismatch', mod_id, vid, nid)
@@ -2185,7 +2187,7 @@ def check_var_data(pif, *mod_id_list):
 
 def check_det_data(pif):
     vars = pif.dbh.fetch_variations_bare()
-    dets = pif.dbh.fetch('detail', tag='DetailsBare')
+    dets = pif.dbh.fetch_details_bare()
     var_ids = [x['variation.mod_id'] + '-' + x['variation.var'] for x in vars]
     for det in dets:
         dvid = det['detail.mod_id'] + '-' + det['detail.var_id']
@@ -2209,12 +2211,12 @@ def show_cats(pif, *mod_ids):
 
 def check_tilley_credits(pif):
     mans = imglib.get_tilley_file(pif)
-    dn = 'lib/man/'
+    dn = config.LibDir.MAN.rel
     for man in sorted(mans):
         # print(man, ':')
-        targs = [(x, os.stat(x).st_size, ) for x in glob.glob('.' + config.IMG_DIR_VAR + '/l_' + man + '-*.*')]
-        credits = {'.' + config.IMG_DIR_VAR + '/l_' + x['photo_credit.name'] + '.jpg': x['photographer.id']
-                   for x in pif.dbh.fetch_photo_credits_for_vars(config.IMG_DIR_VAR, man)}
+        targs = [(x, os.stat(x).st_size, ) for x in glob.glob(config.ImgDir.VAR.rel + '/l_' + man + '-*.*')]
+        credits = {config.ImgDir.VAR.rel + '/l_' + x['photo_credit.name'] + '.jpg': x['photographer.id']
+                   for x in pif.dbh.fetch_photo_credits_for_vars(config.ImgDir.VAR.top, man)}
         for pref in mans[man]:
             fl = glob.glob(dn + man + '/' + pref + '*.jpg')
             if not fl:
@@ -2242,20 +2244,23 @@ def copy_attribute(pif, mod_id, from_attribute, to_attribute):
 
 
 def copy_base(pif, mod_id, old_var_id, *new_var_ids):
-    for new_var_id in new_var_ids:  # yes, i'm lazy, why do you ask?
-        var_dict = pif.dbh.depref('variation', pif.dbh.fetch_variation_bare(mod_id, new_var_id))
-        if var_dict:
-            var_dict = copy_base_info(pif, mod_id, var_dict[0], old_var_id)
-            del var_dict['imported']
-            print(pif.dbh.write('variation', var_dict, tag='CopyBase'))
-            pif.dbh.recalc_description(mod_id)
+    print('copy base:', mod_id, 'from', old_var_id, 'to', new_var_ids)
+    mod = pif.dbh.make_man_item(pif.dbh.fetch_casting(mod_id, extras=True))
+    if mod:
+        for new_var_id in new_var_ids:  # yes, i'm lazy, why do you ask?
+            var_dict = pif.dbh.depref('variation', pif.dbh.fetch_variation_bare(mod_id, new_var_id))
+            if var_dict:
+                var_dict = copy_base_info(pif, mod_id, var_dict[0], old_var_id)
+                del var_dict['imported']
+                print(pif.dbh.write('variation', var_dict, tag='CopyBase'))
+        mod.recalc_description(pif)
 
 
 def copy_base_info(pif, mod_id, var_dict, old_var_id):
     other_var = pif.dbh.depref('variation', pif.dbh.fetch_variation_bare(mod_id, old_var_id))
     if other_var:
         other_var = other_var[0]
-        useful.write_message('copying base info', mod_id, var_dict['var'], old_var_id)
+        useful.msg.write('copying base info', mod_id, var_dict['var'], old_var_id)
         for attr in base_attributes + ['logo_type']:
             if not var_dict.get(attr):
                 var_dict[attr] = other_var[attr] or ''
@@ -2271,7 +2276,7 @@ def check_attributes(pif, *attr_names):
 
 
 def sx(pif, lt=''):
-    print(f'{pif.ren.format_image_icon("l_code2")}')
+    print(f'{pif.ren.img.format_icon("l_code2")}')
     return
     if lt == 'm':
         vl = [f'betatester vars.cgi "mod={x}"'
@@ -2284,8 +2289,9 @@ def sx(pif, lt=''):
               for x in pif.dbh.fetch_variations_bare()]
     else:
         return
+    import random
     for x in range(40):
-        print(useful.pick(vl))
+        print(random.choice(vl))
 
 
 def check_appearances(pif, *mod_ids):
@@ -2355,6 +2361,7 @@ def import_mbusa(pif, *file_names):
                 if ln[1]:
                     var = pif.dbh.fetch_variation_bare(ln[0], ln[1])
                     if not var:
+                        # move normalize_var_id to ManItem
                         ln[1] = mbdata.normalize_var_id(castings.get(ln[0], {}), ln[1])
                 existing = [x for x in existing_entries
                             if x['date'] == ln[5] and (
@@ -2396,6 +2403,7 @@ def import_mbusa(pif, *file_names):
                     if var[0]['variation.date'] != ent['mbusa.date']:
                         print(ent['mbusa.id'], 'date-mismatch', var[0]['variation.date'], ent['mbusa.date'])
                 else:
+                    # move normalize_var_id to ManItem
                     var_id = mbdata.normalize_var_id(castings[ent['mbusa.mod_id']], ent['mbusa.var_id'])
                     print(ent['mbusa.id'], 'wrong var', ent['mbusa.var_id'], var_id)
                     if ent['mbusa.mod_id'] != var_id:

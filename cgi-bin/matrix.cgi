@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import matrix   # noqa: E402
-matrix.main('matrix', 'page')
+import cgihook  # noqa: F401
+import matrix
+matrix.cgi_series_main('matrix', 'page')

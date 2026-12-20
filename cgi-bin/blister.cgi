@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import prints   # noqa: E402
-prints.blister('package', 'page', 'blister')
+import cgihook  # noqa: F401
+import prints
+prints.cgi_blister('package', 'page', 'blister')

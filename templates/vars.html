@@ -17,7 +17,7 @@
 {%- block page_body -%}
 
 <table width=100%><tr><td class="title">{{ page.title }}</td></tr></table><p>
-<form action="vars.cgi" name="vars" method="post">
+<form action="/id/{{ mod_id }}/vars/" name="vars" method="post">
 <center>
 {{ image }}
 {% if notes %}
@@ -35,7 +35,6 @@
 {{ var_search_visible }}
 Search Variations</p>
 <div id="varsearch"><input type="hidden" name="page" value="{{ page.page_id }}">
-<input type="hidden" name="mod" value="{{ mod_id }}">
 
 {{ showix.format_listix(var_search_form) }}
 </div><hr>

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{%- import "showix.html" as showix -%}
+
+{%- macro matrix_entry(entry) -%}
+  <center>
+   <table class="entry">
+    <tr>
+{% if entry.data.prefix == 't' %}
+     <td class="centerize modelname monospace">{{ entry.data.id }}</td>
+    </tr>
+    <tr>
+     <td><center>{{ entry.data.lname }}</center></td>
+{% else %}
+     <td></td>
+     <td width="32px" class="smallish"><i>{{ entry.data.first_year }}</i></td>
+     <td width="136px" class="centerize modelname monospace">{{ entry.data.id }}</td>
+     <td width="32px">{{ entry.data.flag }}</td>
+     <td></td></tr>
+    <tr>
+     <td colspan="5"><center>{{ entry.data.lname }} {{ entry.data.desclist }}</center></td>
+{% endif %}
+    </tr>
+   </table>
+  </center>
+{%- endmacro -%}
+
+{% block page_body %}
+{% if header %}{{ header }}{% endif %}
+
+{{ showix.format_matrix(matrix, matrix_entry) }}
+
+{% if footer %}{{ footer }}{% endif %}
+{% endblock page_body %}

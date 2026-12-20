@@ -53,7 +53,7 @@ class ArgList(object):
         return self.llist.__getitem__(s)
 
     def __str__(self):
-        return '{} (+{})'.format(self.llist, self.curarg)
+        return f'{self.llist} (+{self.curarg})'
 
 
 class ArgFile(object):
@@ -78,11 +78,12 @@ class ArgFile(object):
         self.fmttype = 'main'
         self.pagetitle = self.title = ''
         self.picdir = ''
-        self.tail = {}
+        self.tail = set()
 
     def read(self):
-        self.tail['stat'] = time.strftime('Last updated %A, %d %B %Y at %I:%M:%S %p %Z.',
-                                          time.localtime(self.srcstat.st_mtime))
+        self.tail.add('stat')
+        self.stat = time.strftime('Last updated %A, %d %B %Y at %I:%M:%S %p %Z.',
+                                  time.localtime(self.srcstat.st_mtime))
         try:
             return self.read_file(self.handle)
         except IOError:
@@ -178,7 +179,7 @@ class ArgFile(object):
         return ent
 
     def parse_data_line(self, llist, cmdname="cmd"):
-        # useful.write_message('pdl', llist, cmdname, self.dats)
+        # useful.msg.write('pdl', llist, cmdname, self.dats)
         if llist[0] in self.dats:
             return dict(zip([cmdname] + self.dats[llist[0]][0], llist.llist))
         return None
@@ -190,7 +191,7 @@ class ArgFile(object):
         return None
 
     def parse_field_line(self, pclass, cmd, llist):
-        # useful.write_message('pfl', str(pclass.__name__), str(pclass.__dict__.keys()), cmd, llist)
+        # useful.msg.write('pfl', str(pclass.__name__), str(pclass.__dict__.keys()), cmd, llist)
         # if "parse_" + cmd in pclass.__dict__:
         if hasattr(self, 'parse_' + cmd):
             try:
@@ -202,18 +203,18 @@ class ArgFile(object):
                 useful.msg.comment('Exception:', str(e))
                 return False
             if ret is not None:
-                # useful.write_message('...', ret)
+                # useful.msg.write('...', ret)
                 return ret
-            # useful.write_message('...', False)
+            # useful.msg.write('...', False)
             return False
         # if pclass.__bases__:
         #     return pclass.__bases__[0].parse_field_line(self, pclass.__bases__[0], cmd, llist)
-        # useful.write_message('...', None)
+        # useful.msg.write('...', None)
         return None
 
     def parse_data(self, llist):
         # llist.rewind()
-        # useful.write_message('pd', llist)
+        # useful.msg.write('pd', llist)
         key = llist.get_arg()
         fld = llist.get_arg()
         typ = llist.get_arg('')
@@ -239,7 +240,7 @@ class ArgFile(object):
     def parse_tail(self, llist):
         arg = llist.get_arg()
         while arg:
-            self.tail[arg] = 1
+            self.tailadd(arg)
             arg = llist.get_arg()
 
     # def parse_restrict(self, llist):

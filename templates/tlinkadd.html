@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{%- from "showix.html" import format_button_input, format_button_reset -%}
 {% block page_body %}
 
-You can now suggest links to be added to the ToyLinks page.  I will review them and move them to the approprate place.
+You can suggest links to be added to the ToyLinks page.  I will review them and move them to the approprate place.
 Thanks for helping out!
 <p><hr><p>
 
-<form action="addlink.cgi" method="post" name="addlink">
+<form action="/links/add/" method="post" name="addlink">
 {{ page.token }}
 <table class="tb">
  <tr>
@@ -64,8 +65,8 @@ Thanks for helping out!
  <tr>
   <td class="eb_0 eb">&nbsp;</td>
   <td class="eb_0 eb">&nbsp;
-{{ render.format_button_input('submit link') }}
-{{ render.format_button_reset('addlink') }}
+{{ format_button_input('submit link') }}
+{{ format_button_reset('addlink') }}
   </td>
  </tr>
 </table>

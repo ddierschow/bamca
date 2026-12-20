@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{%- from "showix.html" import format_button_input -%}
+
 {% block page_body %}
 <form method="post">
 {{ page.token }}
@@ -16,7 +18,7 @@
 {%- endfor %}
 {%- endfor %}
 </table>
-{{ render.format_button_input('do it') }}
+{{ format_button_input('do it') }}
 </form>
 
 {% endblock page_body %}

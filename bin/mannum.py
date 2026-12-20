@@ -1,7 +1,5 @@
 #!/usr/local/bin/python
 
-# needs print elimination
-
 import csv
 from functools import reduce
 import glob
@@ -15,7 +13,6 @@ import config
 import imglib
 import mbdata
 import mbmods
-import mflags
 import render
 import useful
 import varias
@@ -102,7 +99,7 @@ links_cols = [
     ['7', 'AP'],   # |  7 | http://www.areh.de/
     ['5', 'TV'],   # |  5 | http://www.toyvan.co.uk/
     ['15', 'MU'],  # | 15 | http://www.mbx-u.com/
-    ['3', 'BC'],   # |  3 | /pages/compare.php
+    ['3', 'BC'],   # |  3 | /compare/
     # ['description', 'Description'],
     # ['mydesc', 'Mine'],
 ]
@@ -117,9 +114,9 @@ picture_cols = [
     ['first_year', 'Year'],
     ['credit', 'Cr'],
     ['credvars', 'CrV'],
-    [mbdata.IMG_SIZ_LARGE + '_', 'L'],
-    [mbdata.IMG_SIZ_MEDIUM + '_', 'M'],
-    [mbdata.IMG_SIZ_TINY + '_', 'T'],
+    [f'{mbdata.ImgSiz.LARGE}_', 'L'],
+    [f'{mbdata.ImgSiz.MEDIUM}_', 'M'],
+    [f'{mbdata.ImgSiz.TINY}_', 'T'],
     ['icon', 'I'],
     ['badge', 'B'],
     ['b_', 'B'],
@@ -133,7 +130,6 @@ picture_cols = [
     # ['bx', 'Bx'],
     # ['bx2', 'Bx'],
 ] + list(zip(var_pic_keys, var_pic_hdrs)) + [['description', 'Description']]
-mades = {False: '<i>%(name)s</i>', True: '%(name)s'}
 
 
 # ---- the manno object ----------------------
@@ -153,14 +149,15 @@ class MannoFile(object):
         self.nodesc = pif.form.get_int('nodesc')
         self.revised = pif.form.get_int('revised')
         self.model_type = pif.form.get_str('mtype')
-        self.tdict = {x['vehicle_type.ch']: x['vehicle_type.name'] for x in pif.dbh.fetch_vehicle_types()}
         self.vehtypes = pif.form.get_list_by_value('type', 'ynm')
         self.addtypes = pif.form.get_list_by_value('add', 'ynm')
         self.pictypes = pif.form.get_list_by_value('pic', 'ynm')
         self.large = pif.form.get_bool('large')
         self.plist = man_sections
-        slist = pif.dbh.fetch_sections({'id': useful.clean_id(self.section)}  # , 'page_id': pif.page_id})
-                                       if self.section else {'page_id': pif.page_id})
+        pif.get_vehicle_types()
+
+        slist = [pif.dbh.fetch_section(useful.clean_id(self.section))] if self.section else pif.dbh.fetch_sections(
+            page_id=pif.page_id)
         if not slist:
             raise useful.SimpleError(f'Requested section not found: {self.section}', status=404)
         slist = pif.dbh.make_sec_items(slist)
@@ -177,7 +174,7 @@ class MannoFile(object):
                 self.sdict[section.id] = section
                 self.slist.append(section)
 
-        # useful.write_message(self.start, self.end, self.firstyear, self.lastyear, self.model_type, self.nodesc)
+        # useful.msg.write(self.start, self.end, self.firstyear, self.lastyear, self.model_type, self.nodesc)
         for casting in pif.dbh.fetch_casting_list(section_id=self.section):  # (page_id=pif.page_id):
             self.add_casting(pif, casting, aliases=adict.get(casting['base_id.id'], []))
         if withaliases:
@@ -202,13 +199,13 @@ class MannoFile(object):
     def add_item(self, man_id, manitem):
         if self.is_item_shown(manitem) and man_id not in self.mdict:
             manitem.nodesc = self.nodesc
-            manitem.type_desc = self.types(manitem.vehicle_type)
+            # manitem.type_desc = self.types(manitem.vehicle_type)
             self.sdict[manitem.section_id].model_ids.append(man_id)
             self.mdict[man_id] = manitem
-            # useful.write_message('ai', manitem.id)
+            # useful.msg.write('ai', manitem.id)
 
     def types(self, typespec):
-        return ', '.join([self.tdict.get(t, '') for t in typespec or [] if t])
+        return ', '.join([mbdata.VehicleType.get(t, '') for t in typespec or [] if t])
 
     def run_thing(self, pif, FunctionShowSection):
         sections = list()
@@ -241,19 +238,19 @@ class MannoFile(object):
         at_n = self.addtypes.get('n', [])
         pt_y = self.pictypes.get('y', [])
         pt_n = self.pictypes.get('n', [])
-        if not mbdata.type_check(self.vehtypes['n'], self.vehtypes['y'], mod.vehicle_type):
+        if not mbdata.VehicleType.check(self.vehtypes, mod.vehicle_type):
             return False
 
         if at_y or at_n:
             add_pics = ''.join(set([os.path.basename(x)[0] for x in glob.glob(
-                useful.relpath('.', config.IMG_DIR_ADD, "?_" + mod.id.lower() + '*.*'))]))
-            if not mbdata.type_check(at_n, at_y, add_pics):
+                useful.fil.relpath('.', config.ImgDir.ADD.top, "?_" + mod.id.lower() + '*.*'))]))
+            if not mbdata.VehicleType.check((at_n, at_y), add_pics):
                 return False
 
         if pt_y or pt_n:
             mod_pics = ''.join(set([os.path.basename(x)[0] for x in glob.glob(
-                useful.relpath('.', config.IMG_DIR_MAN, "?_" + mod.id.lower() + '*.*'))]))
-            if not mbdata.type_check(pt_n, pt_y, mod_pics):
+                useful.fil.relpath('.', config.ImgDir.MAN.top, "?_" + mod.id.lower() + '*.*'))]))
+            if not mbdata.VehicleType.check((pt_n, pt_y), mod_pics):
                 return False
 
         if self.madeonly and not mod.made:
@@ -276,7 +273,7 @@ class MannoFile(object):
         return lsec
 
     def run_manno_template(self, pif):
-        llineup = render.Matrix(columns=4)
+        llineup = render.Matrix(columns=4, container='manno')
         llineup.section = self.run_thing(pif, self.show_section_manno_template)
         pif.ren.set_button_comment(pif, keys={'sel': 'selection', 'ran': 'range', 'start': 'start', 'end': 'end'})
         return pif.ren.format_template('mannum.html', llineup=llineup.prep())
@@ -286,7 +283,7 @@ class MannoFile(object):
     def get_section_list(self, pif, sect):
         cols = 3
         modlist = list(useful.reflect(sect.model_ids, cols))
-        sect.entry = [mbmods.add_model_table_list_entry_man_item(pif, self.mdict.get(x, {})) for x in modlist]
+        sect.entry = [mbmods.make_model_table_list_entry_man_item(pif, self.mdict.get(x, {})) for x in modlist]
         sect.columns = cols
         sect.anchor = sect.id
         return sect
@@ -308,8 +305,8 @@ class MannoFile(object):
         for mod_id in sect.model_ids:
             manitem = self.mdict[mod_id]
             manitem.nodesc = 1
-            manitem.prefix = mbdata.IMG_SIZ_TINY
-            ran['entry'].append(mbmods.add_model_table_pic_link_man_item(pif, manitem))
+            manitem.prefix = mbdata.ImgSiz.TINY.value
+            ran['entry'].append(mbmods.make_model_table_pic_link_man_item(pif, manitem))
         sect.range.append(ran)
         return sect
 
@@ -355,7 +352,7 @@ class MannoFile(object):
                     ly = yr
                 fy = min(fy, yr)
                 ly = max(ly, yr)
-            ver.add(var['variation.flags'] & (config.FLAG_MODEL_ID_INCORRECT | config.FLAG_MODEL_VARIATION_VERIFIED))
+            ver.add(var['variation.flags'] & (config.Flag.MODEL_ID_INCORRECT | config.Flag.MODEL_VARIATION_VERIFIED))
         if id_set:
             min_id = min(id_set)
             max_id = max(id_set)
@@ -364,33 +361,29 @@ class MannoFile(object):
         else:
             varids = '-'
         for key in td:
-            td[key] = (
-                pif.ren.fmt_star('gray', hollow=True) if not len(mvars) or td[key] is None else
-                pif.ren.fmt_star('green') if td[key] == len(mvars) else
-                pif.ren.fmt_star('red') if not td[key] else
-                pif.ren.fmt_star('orange'))
-        varl = (f'<a href="vars.cgi?list=1&mod={manitem.id}">'
-                f'<span class="{pif.ren.fmt_okno(varc == varl)}">{varc}/{varl}</span></a>')
+            td[key] = useful.sym.list_length(mvars, td[key])
+        varl = (f'<a href="/id/{manitem.id}/vars/?list=1">'
+                f'<span class="{useful.okno(varc == varl)}">{varc}/{varl}</span></a>')
         td.update({'fvyear': fy if fy else '-', 'lvyear': ly if ly else '-',
                    'varids': varids, 'varl': varl, 'ver': ver})
         return td
 
     def get_admin_entries(self, pif, model_ids):
         vers = {
-            config.FLAG_MODEL_ID_INCORRECT | config.FLAG_MODEL_VARIATION_VERIFIED: "fas fa-times red",
-            config.FLAG_MODEL_VARIATION_VERIFIED: "fas fa-check black",
-            0: "far fa-circle gray",
+            config.Flag.MODEL_ID_INCORRECT | config.Flag.MODEL_VARIATION_VERIFIED: useful.sym.x('red'),
+            config.Flag.MODEL_VARIATION_VERIFIED: useful.sym.check('black'),
+            0: useful.sym.circle('gray'),
         }
         # 'alias' : list of aliases, separated by br
         aliases = {}
         for alias in pif.dbh.fetch_aliases():
             aliases.setdefault(alias['alias.ref_id'], [])
             aliases[alias['alias.ref_id']].append(
-                f"<b>{alias['alias.id']}</b>" if alias['alias.flags'] & config.FLAG_ALIAS_PRIMARY
+                f"<b>{alias['alias.id']}</b>" if alias['alias.flags'] & config.Flag.ALIAS_PRIMARY
                 else alias['alias.id'])
         for mod in model_ids:
             manitem = self.mdict[mod]
-            fmt_bad, _, _ = pif.dbh.check_description_formatting(manitem.ref_id)
+            fmt_bad, _, _ = manitem.check_mod_description_formatting(pif)
             makes = pif.dbh.fetch_casting_makes(mod)  # does not handle man.make
             relateds = [x['casting_related.related_id']
                         for x in pif.dbh.fetch_casting_relateds(mod, section_id='single')]
@@ -398,32 +391,30 @@ class MannoFile(object):
             mdict = {
                 'own': '',
                 'mydesc': '',
-                'name': mades[int(manitem.made)],
+                'name': useful.fmt.hidden(manitem.name, not manitem.made),
                 'alias': '<br>'.join(aliases.get(mod, [])),
                 'unlicensed': manitem.unlicensed,
                 'first_year': manitem.first_year,
                 'fvyear': '',
                 'lvyear': '',
                 'notes': 'N' if manitem.notes else '',
-                'vid': f'<a href="vars.cgi?edt=1&mod={manitem.id}">{manitem.id}</a>',
-                'nl': f'<a href="single.cgi?id={manitem.id}">{manitem.name}</a>',
-                'vehicle_type':
-                    manitem.vehicle_type if manitem.vehicle_type else
-                    pif.ren.fmt_mini(color='red', icon="ban", family="solid"),
-                'fo': pif.ren.fmt_x('red') if fmt_bad else '',
-                'im': ''.join([f'<i class="{vers[x]}"></i>' for x in sorted(vdict['ver'])]),
+                'vid': f'<a href="/id/{manitem.id}/vars/?edt=1">{manitem.id}</a>',
+                'nl': f'<a href="/id/{manitem.id}/">{manitem.name}</a>',
+                'vehicle_type': manitem.vehicle_type if manitem.vehicle_type else useful.sym.nope(),
+                'fo': useful.sym.x('red') if fmt_bad else '',
+                'im': ''.join([{vers[x]} for x in sorted(vdict['ver'])]),
                 'make': '<br>'.join([
-                    pif.ren.format_link(f"/cgi-bin/makes.cgi?make={x['vehicle_make.id']}", str(x['vehicle_make.name']))
+                    useful.fmt.link(f"/make/{x['vehicle_make.id']}/", str(x['vehicle_make.name']))
                     for x in makes
                 ]),
                 'attr': '<br>'.join(sorted([x['attribute.attribute_name'] for x in pif.dbh.fetch_attributes(mod)])),
-                'rel': '<br>'.join([pif.ren.format_link('/cgi-bin/single.cgi', x, {'id': x}) for x in relateds]),
+                'rel': '<br>'.join([useful.fmt.link('/id/{x}/', x) for x in relateds]),
                 'scale': manitem.scale,
                 'country': manitem.country,
             }
             mdict.update(vdict)
-            if manitem.flags & config.FLAG_MODEL_CASTING_REVISED:
-                mdict['vid'] = '<nobr>' + mdict['vid'] + pif.ren.fmt_circle('green') + '<nobr>'
+            if manitem.casting_revised:
+                mdict['vid'] = '<nobr>' + mdict['vid'] + useful.sym.circle('green') + '<nobr>'
             yield mdict
 
     def get_section_admin(self, pif, sect):
@@ -438,10 +429,10 @@ class MannoFile(object):
             ])
 
     def run_admin_list_template(self, pif):
-        llistix = render.Listix()
+        llistix = render.Listix(container='manno')
         llistix.section = self.run_thing(pif, self.get_section_admin)
         pif.ren.set_button_comment(pif, keys={'sel': 'selection', 'ran': 'range', 'start': 'start', 'end': 'end'})
-        return pif.ren.format_template('simplelistix.html', llineup=llistix)
+        return pif.ren.format_template('simplix.html', listix=llistix)
 
     # ----- links -----------------------------------------------
 
@@ -449,13 +440,13 @@ class MannoFile(object):
         for mod in model_ids:
             manitem = self.mdict[mod]
             mdict = {
-                'name': mades[int(manitem.made)],
-                'vid': f'<a href="vars.cgi?list=1&mod={manitem.id}">{manitem.id}</a>',
-                'nl': f'<a href="single.cgi?id={manitem.id}">{manitem.name}</a>',
+                'name': useful.fmt.hidden(manitem.name, not manitem.made),
+                'vid': f'<a href="/id/{manitem.id}/vars/?list=1">{manitem.id}</a>',
+                'nl': f'<a href="/id/{manitem.id}/">{manitem.name}</a>',
             }
             mdict.update({k: '-' for k in l_links})
             for lnk in pif.dbh.fetch_link_lines("single." + manitem.id):
-                mdict[str(lnk['link_line.associated_link'])] = pif.ren.format_link(lnk['link_line.url'], 'X')
+                mdict[str(lnk['link_line.associated_link'])] = useful.fmt.link(lnk['link_line.url'], 'X')
             yield mdict
 
     def get_section_links(self, pif, sect):
@@ -469,10 +460,10 @@ class MannoFile(object):
         )
 
     def run_links_list_template(self, pif):
-        llistix = render.Listix()
+        llistix = render.Listix(container='manno')
         llistix.section = self.run_thing(pif, self.get_section_links)
         pif.ren.set_button_comment(pif, keys={'sel': 'selection', 'ran': 'range', 'start': 'start', 'end': 'end'})
-        return pif.ren.format_template('simplelistix.html', llineup=llistix)
+        return pif.ren.format_template('simplix.html', listix=llistix)
 
     # ----- picture -----------------------------------------------
 
@@ -503,14 +494,14 @@ class MannoFile(object):
     def show_box_pics(box_types):
 
         def mkpth(ty):
-            return useful.relpath(
-                '.', config.IMG_DIR_BOX, f"x_{mod_id}-{ty['box_type.box_type'][0]}{ty['box_type.pic_id']}*.jpg").lower()
+            return useful.fil.relpath(
+                '.', config.ImgDir.BOX.top, f"x_{mod_id}-{ty['box_type.box_type'][0]}{ty['box_type.pic_id']}*.jpg").lower()
 
         if box_types:
             mod_id = box_types[0]['box_type.mod_id']
             base_box_types = list(set([box['box_type.box_type'][0] for box in box_types]))
-            base_box_count = useful.count_exist([glob.glob(useful.relpath(
-                '.', config.IMG_DIR_BOX, f'{mbdata.IMG_SIZ_SMALL}_{mod_id}-{ty}*.jpg').lower())
+            base_box_count = useful.count_exist([glob.glob(useful.fil.relpath(
+                '.', config.ImgDir.BOX.top, f'{mbdata.ImgSiz.SMALL}_{mod_id}-{ty}*.jpg').lower())
                 for ty in base_box_types])
             box_count = sum([glob.glob(mkpth(ty)) for ty in box_types])
             return {'bx': mbmods.fmt_var_pic(base_box_count, len(base_box_types)),
@@ -525,31 +516,31 @@ class MannoFile(object):
             tot += 1
             img_id = (mod_id + ('-' + var_id if var_id else '')).lower() + (
                 '-' + attr_pic['picture_id'] if attr_pic['picture_id'] else '')
-            pdir = config.IMG_DIR_VAR if var_id else config.IMG_DIR_ADD
-            if pif.ren.find_image_path(img_id, prefix=attr_pic['attr_type'], pdir='.' + pdir):
+            pdir = config.ImgDir.VAR.top if var_id else config.ImgDir.ADD.top
+            if pif.ren.img.find_path(img_id, prefix=attr_pic['attr_type'], pdir='.' + pdir):
                 cnt += 1
         return cnt, tot
 
     def get_picture_model_entries(self, pif, model_ids):
         photogs = {x['photo_credit.name'].lower(): x['photographer.id']
-                   for x in pif.dbh.fetch_photo_credits_for_models('.' + config.IMG_DIR_MAN)}
+                   for x in pif.dbh.fetch_photo_credits_for_models('.' + config.ImgDir.MAN.top)}
         for mod in model_ids:
             # remove items using other pictures
             vcredits = {x['photo_credit.name'].lower(): x['photographer.id']
-                        for x in pif.dbh.fetch_photo_credits_for_vars(path=config.IMG_DIR_VAR[1:], name=mod)}
+                        for x in pif.dbh.fetch_photo_credits_for_vars(path=config.ImgDir.VAR.rel, name=mod)}
             manitem = self.mdict[mod]
             mdict = dict([self.show_list_pic(pif, x, manitem.id, x[0][0]) for x in self.picprefixes])
             mdict.update({
-                'img': self.show_list_pic(pif, ['s_', '.' + config.IMG_DIR_MAN], manitem.id, mbdata.IMG_SIZ_SMALL)[1],
-                'vid': f'<a href="vars.cgi?edt=1&mod={manitem.id}">{manitem.id}</a>',
+                'img': self.show_list_pic(pif, ['s_', '.' + config.ImgDir.MAN.top], manitem.id, mbdata.ImgSiz.SMALL)[1],
+                'vid': f'<a href="/id/{manitem.id}/vars/?edt=1">{manitem.id}</a>',
                 'first_year': (
-                    f'<a href="traverse.cgi?g=1&d={useful.relpath(config.LIB_MAN_DIR, manitem.id.lower())}">'
+                    f'<a href="/traverse/?g=1&d={useful.fil.relpath(config.LibDir.MAN.rel, manitem.id.lower())}">'
                     f'{manitem.first_year}</a>'),
-                'name': mades[int(manitem.made)],
-                'nl': f'<a href="single.cgi?id={manitem.id}">{manitem.name}</a>',
-                'credit': '<a href="vars.cgi?vdt=1&mod=%s">%s</a>' % (mod, photogs.get(mod.lower(), '--')),
-                'icon': self.show_list_pic(pif, ['i_', '.' + config.IMG_DIR_MAN_ICON], manitem.id, 'i')[1],
-                'badge': self.show_list_pic(pif, ['b_', '.' + config.IMG_DIR_MAN_ICON], manitem.id, 'b')[1]})
+                'name': useful.fmt.hidden(manitem.name, not manitem.made),
+                'nl': f'<a href="/id/{manitem.id}/">{manitem.name}</a>',
+                'credit': f'<a href="/id/{mod}/vars/?vdt=1">{photogs.get(mod.lower(), '--')}</a>',
+                'icon': self.show_list_pic(pif, ['i_', '.' + config.ImgDir.MAN_ICON.top], manitem.id, 'i')[1],
+                'badge': self.show_list_pic(pif, ['b_', '.' + config.ImgDir.MAN_ICON.top], manitem.id, 'b')[1]})
             founds, needs, _, id_set = mbmods.count_list_var_pics(pif, manitem.id)
             # mdict.update(self.show_box_pics(pif.dbh.fetch_box_type_by_mod(mdict['id'])))
 
@@ -558,14 +549,14 @@ class MannoFile(object):
                 self.totals[ipix]['total'] += needs[vt]
             mdict.update(dict(zip(var_pic_keys, mbmods.fmt_var_pics(founds, needs))))
             mdict['credvars'] = '<span class="%s">%d/%d</span>' % (
-                'ok' if len(vcredits) == founds['a'] else 'no', len(vcredits), founds['a'])
-            if manitem.flags & config.FLAG_MODEL_CASTING_REVISED:
-                mdict['vid'] = '<nobr>' + mdict['vid'] + pif.ren.fmt_circle('green') + '<nobr>'
+                useful.okno(len(vcredits) == founds['a']), len(vcredits), founds['a'])
+            if manitem.casting_revised:
+                mdict['vid'] = '<nobr>' + mdict['vid'] + useful.sym.circle('green') + '<nobr>'
             if not manitem.made:
                 mdict['nl'] = '<i>' + mdict['nl'] + '</i>'
             mdict['d_'] = mbmods.fmt_var_pic(*self.show_attr_pics(pif, mod))
             mdict['description'] = manitem.description
-            # useful.write_comment(mdict)
+            # useful.msg.comment(mdict)
             yield mdict
 
     def get_section_picture(self, pif, sect):
@@ -579,7 +570,7 @@ class MannoFile(object):
 
     def run_picture_list(self, pif):
         self.totals = [{'tag': x, 'have': 0, 'total': 0} for x in ['a'] + mbmods.var_types]
-        llineup = render.Listix()
+        llineup = render.Listix(container='manno')
         llineup.section = self.run_thing(pif, self.get_section_picture)
         llineup.totals = self.totals
         return llineup
@@ -590,24 +581,24 @@ class MannoFile(object):
             b, d = os.path.splitext(b)
             c = b.rfind('-') if '-' in b else 0  # it's never zero
             b, c = (b[:c], b[c + 1:]) if c else (b, '')
-            return b[0:1], b[2:], c, d[1:] if d and d[1:] in render.graphic_types else ''
+            return b[0:1], b[2:], c, d[1:] if d and d[1:] in render.img.graphic_types else ''
 
         self.manpics = {}
-        for pic in glob.glob('.' + config.IMG_DIR_MAN + '/?_*.*') + glob.glob('.' + config.IMG_DIR_MAN_ICON + '/?_*.*'):
+        for pic in glob.glob(f'{config.ImgDir.MAN.rel}/?_*.*') + glob.glob(f'{config.ImgDir.MAN_ICON.rel}/?_*.*'):
             a, b, c, d = pathsplit(pic)
             if d:
                 self.manpics.setdefault(b, set())
                 self.manpics[b].add(a)
 
         self.varpics = {}
-        for pic in glob.glob('.' + config.IMG_DIR_VAR + '/?_*.*'):
+        for pic in glob.glob(f'{config.ImgDir.VAR.rel}/?_*.*'):
             a, b, c, d = pathsplit(pic)
             if d and c:
                 self.varpics.setdefault(b, set())
                 self.varpics[b].add(c)
 
         self.addpics = {}
-        for pic in glob.glob('.' + config.IMG_DIR_ADD + '/?_*.*'):
+        for pic in glob.glob(f'{config.ImgDir.ADD.rel}/?_*.*'):
             a, b, c, d = pathsplit(pic)
             if d:
                 self.addpics.setdefault(b, set())
@@ -643,32 +634,32 @@ class MannoFile(object):
     # ----- vehicle types ---------------------------------------
 
     def get_vt_model_table(self, pif, manitem, flago):
-        img = [mbdata.IMG_SIZ_SMALL + '_' + manitem.id]
+        img = [mbdata.ImgSiz.SMALL + '_' + manitem.id]
         if manitem.picture_id:
-            img = [mbdata.IMG_SIZ_SMALL + '_' + manitem.picture_id]
+            img = [mbdata.ImgSiz.SMALL + '_' + manitem.picture_id]
         for s in manitem.descs:
             if s.startswith('same as '):
-                img.append(mbdata.IMG_SIZ_SMALL + '_' + s[8:])
-        lnk = f'single.cgi?id={manitem.id}'
+                img.append(mbdata.ImgSiz.SMALL + '_' + s[8:])
+        lnk = f'/id/{manitem.id}/'
         manitem.flag = (manitem.country or "") + ' '
         if manitem.country in flago:
-            manitem.flag += pif.ren.format_image_flag(manitem.country, flago[manitem.country])
+            manitem.flag += pif.ren.img.format_flag(manitem.country, flago[manitem.country])
         elif manitem.unlicensed == '-':
-            manitem.flag = pif.ren.format_image_art('mbx.gif')
+            manitem.flag = pif.ren.img.format_art('mbx.gif')
         manitem.makename = ' - '.join([
-            pif.ren.format_link("/cgi-bin/makes.cgi?make={}".format(
-                x.get('vehicle_make.id', '???') or 'unl'), x.get('vehicle_make.name', 'unset') or 'unlicensed')
+            useful.fmt.link(f"/make/{x.get('vehicle_make.id', '???') or 'unl'}/",
+                            x.get('vehicle_make.name', 'unset') or 'unlicensed')
             for x in pif.dbh.fetch_casting_makes(manitem.id)
         ])
-        manitem.name = pif.ren.format_link(
+        manitem.name = useful.fmt.link(
             lnk, manitem.id + '<br>' + manitem.rawname + '<br>' + manitem.flag + '<br>' + manitem.makename)
-        manitem.img = pif.ren.format_link(lnk, pif.ren.format_image_required(img, made=manitem.made))
+        manitem.img = useful.fmt.link(lnk, pif.ren.img.format_required(img, made=manitem.made))
         manitem.sel = (
             pif.form.put_checkbox('vt_' + manitem.id,
-                                  [[x, mbdata.vehicle_types[x]] for x in mbdata.model_type_chars[:14]],
+                                  [[x, mbdata.VehicleType[x].value] for x in mbdata.VehicleType.chars()[:14]],
                                   checked=manitem.vehicle_type) + '<br>' +
             pif.form.put_checkbox('vt_' + manitem.id,
-                                  [[x, mbdata.vehicle_types[x]] for x in mbdata.model_type_chars[14:]],
+                                  [[x, mbdata.VehicleType[x].value] for x in mbdata.VehicleType.chars()[14:]],
                                   checked=manitem.vehicle_type) +
             '<br>make: ' + pif.form.put_text_input('vm_' + manitem.id, 3, 3, value=manitem.make) +
             'country: ' + pif.form.put_text_input('co_' + manitem.id, 2, 2, value=manitem.country)
@@ -676,8 +667,7 @@ class MannoFile(object):
         return manitem
 
     def show_section_vehicle_type_template(self, pif, sect):
-        flago = mflags.FlagList()
-        sect.entry = [self.get_vt_model_table(pif, self.mdict[mod], flago) for mod in sect.model_ids]
+        sect.entry = [self.get_vt_model_table(pif, self.mdict[mod], pif.flago) for mod in sect.model_ids]
         return sect
 
     @staticmethod
@@ -732,8 +722,8 @@ class MannoFile(object):
         for mod_id in sect.model_ids:
             mod = self.mdict[mod_id]
             for var in pif.dbh.depref('variation', pif.dbh.fetch_variations(mod_id)):
-                img = pif.ren.find_image_path([mod_id], nobase=True, vars=var['picture_id'] or var['var'],
-                                              largest='IMG_SIZ_LARGEST')
+                img = pif.ren.img.find_path([mod_id], nobase=True, vars=var['picture_id'] or var['var'],
+                                            largest=mbdata.ImgSiz.LARGEST)
                 ret.append(
                     [mod_id, mod.first_year, mod.name, var['var'], var['text_description'], img])
         return ret
@@ -817,18 +807,18 @@ class MannoFile(object):
         # an entry contains a dict of cells, keys in columns.
         #     <text>
 
-        llineup = render.Listix()
+        llineup = render.Listix(container='manno')
         llineup.section = self.run_thing(pif, self.get_section_credit_list)
         return llineup
 
     def list_var_pics(self, pif, mod):
 
         def mk_star(has_thing):
-            return pif.ren.fmt_star('green' if has_thing else 'white')
+            return useful.sym.star('green' if has_thing else 'white')
 
         mod_id = mod.id
         var_rows = []
-        phcred = pif.dbh.fetch_photo_credit(path=config.IMG_DIR_MAN[1:], name=mod_id)
+        phcred = pif.dbh.fetch_photo_credit(path=config.ImgDir.MAN.rel, name=mod_id)
         mod_row = {
             'ID': mod.id,
             'Description': mod.name,
@@ -839,9 +829,9 @@ class MannoFile(object):
             'Pic': '',
             'Note': '',
         }
-        mod_row.update(varias.check_picture_sizes(config.IMG_DIR_MAN, mod_id + '.jpg', mk_star))
+        mod_row.update(varias.check_picture_sizes(config.ImgDir.MAN.top, mod_id + '.jpg', mk_star))
         credits = {x['photo_credit.name'].lower(): x['photographer.id'] for x in
-                   pif.dbh.fetch_photo_credits_for_vars(path=config.IMG_DIR_VAR[1:], name=mod_id, verbose=False)}
+                   pif.dbh.fetch_photo_credits_for_vars(path=config.ImgDir.VAR.rel, name=mod_id, verbose=False)}
         varlist = pif.dbh.depref('variation', pif.dbh.fetch_variations(mod_id))
         count_var = 0
         count_cred = 0
@@ -850,7 +840,7 @@ class MannoFile(object):
                 continue
             if var['variation_type'] and var['variation_type'] not in self.var_type:
                 continue
-            var['phcred'] = credits.get(('%s-%s' % (var['mod_id'], var['var'])).lower(), '')
+            var['phcred'] = credits.get(f"{var['mod_id']}-{var['var']}".lower(), '')
             count_var += 1
             if self.photog and var['phcred'] == self.photog:
                 count_cred += 1
@@ -865,66 +855,63 @@ class MannoFile(object):
                 'Description': var['text_description'],
                 'Cat': cat,
                 'Date': var['date'],
-                'Type': mbdata.var_types.get(var['variation_type'], var['variation_type']),
+                'Type': mbdata.var_type_names.get(var['variation_type'], var['variation_type']),
                 'Cred': var['phcred'],
                 'Pic': var['picture_id'],
                 'Note': var['note'],
             }
             var_row.update(varias.check_picture_sizes(
-                config.IMG_DIR_VAR, var['mod_id'] + '-' + var['var'] + '.jpg', mk_star))
+                config.ImgDir.VAR.top, var['mod_id'] + '-' + var['var'] + '.jpg', mk_star))
             if not self.pic0 and not var_row['_any']:
                 continue
             if not self.pic1 and var_row['_any']:
                 continue
-            # for sz in mbdata.image_size_types:
+            # for sz in mbdata.ImgSiz.sizes():
             #     var_row[sz.upper()] = mk_star(
-            #         os.path.exists(useful.relpath('.', config.IMG_DIR_VAR,
+            #         os.path.exists(useful.fil.relpath('.', config.ImgDir.VAR.top,
             #                   sz + '_' + var['mod_id'] + '-' + var + '.jpg').lower()))
-            var_row['ID'] = '<a href="/cgi-bin/vars.cgi?mod=%s&var=%s">%s</a>' % (
-                var['mod_id'], var['var'], var_row['ID'])
+            var_row['ID'] = f'<a href="/id/{var["mod_id"]}/{var["var"]}/">{var_row["ID"]}</a>'
             var_rows.append(var_row)
         mod_row['Cat'] = ''
-        mod_row['Pic'] = ('(zero)' if not count_var else '(all)' if count_var == count_cred else
-                          ('%d/%d' % (count_cred, count_var)))
-        mod_row['Description'] = '<a href="/cgi-bin/single.cgi?id=%s">%s</a>' % (mod.id, mod.name)
-        mod_row['ID'] = '<a href="/cgi-bin/vars.cgi?mod=%s&vdt=1">%s</a>' % (
-            mod.id, mod.id) + ' ' + mk_star(mod_id.lower() in self.til_list)
+        mod_row['Pic'] = '(zero)' if not count_var else '(all)' if count_var == count_cred else f'{count_cred}/{count_var}'
+        mod_row['Description'] = f'<a href="/id/{mod.id}">{mod.name}</a>'
+        mod_row['ID'] = f'<a href="/id/{mod.id}/vars/?vdt=1">{mod.id}</a> {mk_star(mod_id.lower() in self.til_list)}'
         mod_row['style'] = '2'
         # if self.photog:
         #     if self.photognot and mod_row['Cred'] == self.photog:# and count_var == count_cred:
         #         return [mod_row, {'Description': 'all relevant pictures credited'}]
         #     if not self.photognot and mod_row['Cred'] != self.photog:
         #         return [mod_row, {'Description': 'no relevant pictures credited'}]
-        # useful.write_comment(str([mod_row] + var_rows))
+        # useful.msg.comment(str([mod_row] + var_rows))
         return mod_row, var_rows
 
     # ----- main ------------------------------------------------
 
     formatters = {
-        mbdata.ListType.CSV: run_man2csv_out,
-        mbdata.ListType.JSON: run_man2json_out,
-        mbdata.ListType.ADMIN: run_admin_list_template,
-        mbdata.ListType.LINK: run_links_list_template,
-        mbdata.ListType.PICTURE: run_picture_list_template,
-        mbdata.ListType.CHECKLIST: run_checklist_template,
-        mbdata.ListType.THUMBNAIL: run_thumbnails_template,
-        mbdata.ListType.VEHICLE_TYPE: run_vehicle_type_list_template,
-        mbdata.ListType.TEXT: run_text_list,
-        mbdata.ListType.TILLEY: run_var_credit_list,
-        mbdata.ListType.VAR_CSV: run_man2varcsv_out,
+        mbdata.ListType.CSV.value: run_man2csv_out,
+        mbdata.ListType.JSON.value: run_man2json_out,
+        mbdata.ListType.ADMIN.value: run_admin_list_template,
+        mbdata.ListType.LINK.value: run_links_list_template,
+        mbdata.ListType.PICTURE.value: run_picture_list_template,
+        mbdata.ListType.CHECKLIST.value: run_checklist_template,
+        mbdata.ListType.THUMBNAIL.value: run_thumbnails_template,
+        mbdata.ListType.VEHICLE_TYPE.value: run_vehicle_type_list_template,
+        mbdata.ListType.TEXT.value: run_text_list,
+        mbdata.ListType.TILLEY.value: run_var_credit_list,
+        mbdata.ListType.VAR_CSV.value: run_man2varcsv_out,
     }
 
     def format_output(self, pif, listtype):
-        pif.ren.print_html(mbdata.get_mime_type(listtype))
+        pif.ren.set_content_type(mbdata.ListType.get_mime_type(listtype))
         return self.formatters.get(listtype, MannoFile.run_manno_template)(self, pif)
 
 
 # ---- main ----------------------------------
 
 
-@basics.web_page
-def main(pif):
-    # useful.write_comment(pif.form)
+@basics.cgi_page
+def cgi_main(pif):
+    # useful.msg.comment(pif.form)
     if pif.form.has('submit'):
         # make new form and redirect
         form = {x: pif.form.get_str(x) for x in ['end', 'eyear', 'listtype', 'range', 'section', 'start', 'syear']}
@@ -934,14 +921,14 @@ def main(pif):
         form.update({'addn': adds.get('n', ''), 'addy': adds.get('y', ''),
                      'picn': pics.get('n', ''), 'picy': pics.get('y', ''),
                      'typen': types.get('n', ''), 'typey': types.get('y', '')})
-        raise useful.Redirect('manno.cgi?' + '&'.join([f'{x}={y}' for x, y in form.items() if y]))
+        raise useful.Redirect('/ids/?' + '&'.join([f'{x}={y}' for x, y in form.items() if y]))
 
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
+    pif.ren.hierarchy_append('/database/', 'Database')
     pif.ren.hierarchy_append(pif.request_uri, 'Manufacturing Numbers')
     listtype = pif.form.get_str('listtype')
     if pif.form.get_str('num'):
-        raise useful.Redirect(url="0;url=single.cgi?id=" + pif.form.get_str('num'))
+        raise useful.Redirect(url=f"0;url=/id/{pif.form.get_str('num')}/")
 
     if not pif.form.has('section'):
         raise useful.SimpleError("Please select a range to display.", status=406)
@@ -953,27 +940,26 @@ def main(pif):
 # ---- admin main ----------------------------
 
 
-@basics.web_page
-def admin_main(pif):
-    pif.ren.print_html()
+@basics.cgi_page
+def cgi_admin_main(pif):
     if pif.form.has('section'):
         manf = MannoFile(pif, madeonly=True)
-        llineup = manf.format_output(pif, mbdata.ListType.TILLEY)
+        llineup = manf.format_output(pif, mbdata.ListType.TILLEY.value)
         return pif.ren.format_template('manadm.html', pagetype=1, llineup=llineup)
 
     limits = pif.dbh.fetch_casting_limits()
     # listtype = pif.form.get_str('listtype')
     footer = (
-        pif.ren.format_button_link('pictures', "/cgi-bin/traverse.cgi?d=./lib/tilley") + '\n' +
-        pif.ren.format_button_link('mbusa', "/lib/docs/mbusa/") + '<br>' +
-        '\n'.join(sorted([pif.ren.format_link('/' + x, x[19:23]) for x in glob.glob('./lib/tilley/notes/*.html')]))
+        useful.fmt.button('pictures', "/traverse/", args={'d': "./lib/tilley"}) + '\n' +
+        useful.fmt.button('mbusa', "/lib/docs/mbusa/") + '<br>' +
+        '\n'.join(sorted([useful.fmt.link('/' + x, x[19:23]) for x in glob.glob('./lib/tilley/notes/*.html')]))
     )
     return pif.ren.format_template(
         'manadm.html',
         pagetype=0,
-        first_year=int(limits['min(base_id.first_year)']),
-        last_year=int(limits['max(base_id.first_year)']),
-        sections=pif.dbh.fetch_sections({'page_id': 'manno'}),
+        first_year=int(limits['first']),
+        last_year=int(limits['last']),
+        sections=pif.dbh.fetch_sections(page_id='manno'),
         photogs=[(x['id'], x['name']) for x in pif.dbh.fetch_photographers()],
         footer=footer)
 
@@ -990,21 +976,21 @@ def delete_casting(pif, mod_id, *args, **kwargs):
     pif.dbh.delete_detail({'mod_id': mod_id})
 
     patts = [
-        '.' + config.IMG_DIR_MAN + '/?_%s.*' % mod_id,
-        '.' + config.IMG_DIR_MAN + '/%s.*' % mod_id,
-        '.' + config.IMG_DIR_VAR + '/?_%s-*.*' % mod_id,
-        '.' + config.IMG_DIR_VAR + '/%s-*.*' % mod_id,
-        '.' + config.IMG_DIR_MAN_ICON + '/?_%s-*.*' % mod_id,
-        '.' + config.IMG_DIR_ADD + '/?_%s.*' % mod_id,
-        '.' + config.IMG_DIR_CAT + '/?_%s.*' % mod_id,
-        '.' + config.IMG_DIR_CAT + '/?_%s_*.*' % mod_id,
-        '.' + config.IMG_DIR_CAT + '/%s.*' % mod_id,
-        '.' + config.IMG_DIR_ADS + '/%s.*' % mod_id,
-        '.' + config.IMG_DIR_SET_PLAYSET + '/?_%s.*' % mod_id,
-        '.' + config.IMG_DIR_SET_PACK + '/?_%s.*' % mod_id,
-        '.' + config.IMG_DIR_PROD_PLAYSET + '/?_%s.*' % mod_id,
-        '.' + config.IMG_DIR_PROD_PACK + '/?_%s.*' % mod_id,
-        '.' + config.IMG_DIR_PROD_PACK + '/%s.*' % mod_id,
+        f'{config.ImgDir.MAN.rel}/?_{mod_id}.*',
+        f'{config.ImgDir.MAN.rel}/{mod_id}.*',
+        f'{config.ImgDir.VAR.rel}/?_{mod_id}-*.*',
+        f'{config.ImgDir.VAR.rel}/{mod_id}-*.*',
+        f'{config.ImgDir.MAN_ICON.rel}/?_{mod_id}-*.*',
+        f'{config.ImgDir.ADD.rel}/?_{mod_id}.*',
+        f'{config.ImgDir.CAT.rel}/?_{mod_id}.*',
+        f'{config.ImgDir.CAT.rel}/?_{mod_id}_*.*',
+        f'{config.ImgDir.CAT.rel}/{mod_id}.*',
+        f'{config.ImgDir.ADS.rel}/{mod_id}.*',
+        f'{config.ImgDir.SET_PLAYSET.rel}/?_{mod_id}.*',
+        f'{config.ImgDir.SET_PACK.rel}/?_{mod_id}.*',
+        f'{config.ImgDir.PROD_PLAYSET.rel}/?_{mod_id}.*',
+        f'{config.ImgDir.PROD_PACK.rel}/?_{mod_id}.*',
+        f'{config.ImgDir.PROD_PACK.rel}/{mod_id}.*',
     ]
     pif.ren.message("abandoning the following pics")
     pics = reduce(lambda x, y: x + glob.glob(y.lower()), patts, list())
@@ -1015,7 +1001,7 @@ def delete_casting(pif, mod_id, *args, **kwargs):
 def search_name(pif, targ):
     sections = man_sections
     fields = ['base_id.rawname']  # , 'base_id.id']
-    where = ["%s like '%%%s%%'" % (y, x) for x in targ for y in fields]
+    where = [f"{y} like '%{x}%'" for x in targ for y in fields]
     ret = list()
     for section in sections:
         ret += pif.dbh.fetch_casting_list(page_id=section, where=where, verbose=False)
@@ -1052,14 +1038,14 @@ def clone_attributes(pif, old_mod_id=None, new_mod_id=None, *args, **kwargs):
     if not old_mod_id or not new_mod_id:
         return
     pif.dbh.clone_attributes(old_mod_id, new_mod_id)
-    vals = pif.dbh.fetch('casting', columns=mbmods.format_attributes, where={'id': old_mod_id})
+    vals = pif.dbh.fetch_casting(where={'id': old_mod_id})
     if vals:
-        pif.dbh.write_casting(values=vals[0], id=new_mod_id)
-    vals = pif.dbh.fetch('detail', where={'mod_id': old_mod_id, 'var_id': ''})
+        pif.dbh.write_casting(values={x: vals[0][x] for x in mbdata.AttrInfo.format_attributes()}, id=new_mod_id)
+    vals = pif.dbh.depref('detail', pif.dbh.fetch_details_bare(where={'mod_id': old_mod_id, 'var_id': ''}))
     # print(vals)
     for val in vals:
-        val = pif.dbh.depref('detail', val)
         val['mod_id'] = new_mod_id
+        val['id'] = ''
         pif.dbh.write_detail(values=val, where=None, newonly=True)
     # insert into detail (select 'MB880', '', attr_id, description from detail where mod_id='MB153' and var_id='');
 
@@ -1079,22 +1065,22 @@ def rename_base_id(pif, old_mod_id=None, new_mod_id=None, force=False, *args, **
     new_root = new_mod_id.lower()
 
     dirs = [
-        config.IMG_DIR_MAN,
-        config.IMG_DIR_VAR,
-        config.IMG_DIR_MAN_ICON,
-        config.IMG_DIR_ADD,
-        config.IMG_DIR_CAT,
-        config.IMG_DIR_SET_PLAYSET,
-        config.IMG_DIR_SET_PACK,
-        config.IMG_DIR_PROD_PLAYSET,
-        config.IMG_DIR_PROD_PACK,
-        config.IMG_DIR_PACKAGE,
-        config.IMG_DIR_ADS,
-        config.IMG_DIR_BLISTER,
-        config.IMG_DIR_BOOK,
-        config.IMG_DIR_BOX,
-        config.IMG_DIR_CAT,
-        config.IMG_DIR_GAME,
+        config.ImgDir.MAN.top,
+        config.ImgDir.VAR.top,
+        config.ImgDir.MAN_ICON.top,
+        config.ImgDir.ADD.top,
+        config.ImgDir.CAT.top,
+        config.ImgDir.SET_PLAYSET.top,
+        config.ImgDir.SET_PACK.top,
+        config.ImgDir.PROD_PLAYSET.top,
+        config.ImgDir.PROD_PACK.top,
+        config.ImgDir.PACKAGE.top,
+        config.ImgDir.ADS.top,
+        config.ImgDir.BLISTER.top,
+        config.ImgDir.BOOK.top,
+        config.ImgDir.BOX.top,
+        config.ImgDir.CAT.top,
+        config.ImgDir.GAME.top,
     ]
     for x in dirs:
         for y in (glob.glob(f'.{x}/{old_root}.*') +
@@ -1103,9 +1089,9 @@ def rename_base_id(pif, old_mod_id=None, new_mod_id=None, force=False, *args, **
             pic_new = y.replace(old_root, new_root)
             pif.ren.message("rename", y, pic_new, "<br>")
             os.rename(y, pic_new)
-    if os.path.exists(f'./lib/man/{old_root}'):
-        pif.ren.message("rename", f'./lib/man/{old_root}', f'./lib/man/{new_root}', "<br>")
-        os.rename(f'./lib/man/{old_root}', f'./lib/man/{new_root}')
+    if os.path.exists(f'{config.LibDir.MAN.rel}/{old_root}'):
+        pif.ren.message("rename", f'{config.LibDir.MAN.rel}/{old_root}', f'{config.LibDir.MAN.rel}/{new_root}', "<br>")
+        os.rename(f'{config.LibDir.MAN.rel}/{old_root}', f'{config.LibDir.MAN.rel}/{new_root}')
     # TODO:  fix credits
 
 
@@ -1159,31 +1145,33 @@ def update_descriptions(pif, *args):
         # sys.stdout.write(casting + ' ')
         sys.stdout.flush()
         print(casting, end=' ')
-        fmt_invalid, messages, missing = pif.dbh.check_description_formatting(casting)
-        if fmt_invalid:
-            print('*')
-            if verbose:
-                print(messages)
-            count += 1
-        else:
-            print()
-        pif.dbh.recalc_description(casting, showtexts, verbose)
+        if mod := pif.dbh.make_man_item(pif.dbh.fetch_casting(casting, extras=True)):
+            fmt_invalid, messages, missing = mod.check_mod_description_formatting(pif)
+            if fmt_invalid:
+                print('*')
+                if verbose:
+                    print(messages)
+                count += 1
+            else:
+                print()
+            mod.recalc_description(pif, showtexts, verbose)
     print()
     print(count, "to go *")
 
 
 def check_castings(pif, *args):
+    pif.get_vehicle_types()
     mods = pif.dbh.make_man_items(pif.dbh.fetch_casting_list())
     mods_d = {x.id: x for x in mods}
     mods_l = args if args else sorted(mods_d.keys())
-    vt1 = set(mbdata.model_type_chars_1)
-    vt2 = set(mbdata.model_type_chars_2)
+    vt1 = set(mbdata.VehicleType.chars1())
+    vt2 = set(mbdata.VehicleType.chars2())
     for mod_id in mods_l:
         mod = mods_d.get(mod_id)
         if not mod:
             print(mod_id, 'not found')
             continue
-        if not (mod.flags & config.FLAG_MODEL_NOT_MADE):
+        if mod.not_made:
             if not mod.vehicle_type:
                 print(mod_id, 'has blank vt')
             elif len(set(mod.vehicle_type) & vt1) not in (1, 2):
@@ -1202,27 +1190,13 @@ def check_castings(pif, *args):
 
 
 def fix_formats(pif):
-    for x in pif.dbh.fetch_casting_list():
-        cas = pif.dbh.make_man_item(x)
+    defaults = {x.fmt: pif.dbh.get_table_data('casting').fields[x.fmt]['default'] for x in mbdata.AttrInfo}
+    for cas in pif.dbh.make_man_items(pif.dbh.fetch_casting_list()):
         print(cas.id)
-        if cas.format_description == '':
-            print('  desc')
-            pif.dbh.write_casting({'format_description': '&body|&tampo'}, cas.id)
-        if cas.format_body == '':
-            print('  body')
-            pif.dbh.write_casting({'format_body': '*body|*tampo'}, cas.id)
-        if cas.format_interior == '':
-            print('  int')
-            pif.dbh.write_casting({'format_interior': '&interior'}, cas.id)
-        if cas.format_windows == '':
-            print('  windows')
-            pif.dbh.write_casting({'format_windows': '&windows'}, cas.id)
-        if cas.format_base == '':
-            print('  base')
-            pif.dbh.write_casting({'format_base': '&base|&manufacture'}, cas.id)
-        if cas.format_wheels == '':
-            print('  wheels')
-            pif.dbh.write_casting({'format_wheels': '&wheels'}, cas.id)
+        for field, default in defaults.items():
+            if not cas.get_attr(field) and default:
+                print(' ', field)
+                pif.dbh.write_casting({field: default}, cas.id)
 
 
 # currently produces duplicates
@@ -1236,11 +1210,11 @@ def add_casting_related(pif, *mod_ids):
         rels = [x['casting_related.related_id'] for x in pif.dbh.fetch_casting_relateds(curr_id, section_id=section)]
         for mod_id in mod_ids:
             if mod_id not in rels:
-                print("insert into casting_related (model_id, related_id, section_id) values ('%s', '%s', '%s');" % (
-                    curr_id, mod_id, section))
+                print("insert into casting_related (model_id, related_id, section_id) "
+                      f"values ('{curr_id}', '{mod_id}', '{section}');")
                 if not pif.dbh.fetch_casting_relateds(mod_id, curr_id, section_id=section):
                     print("insert into casting_related (model_id, related_id, section_id) "
-                          "values ('%s', '%s', '%s');" % (mod_id, curr_id, section))
+                          f"values ('{mod_id}', '{curr_id}', '{section}');")
 
 
 def check_casting_related(pif):
@@ -1271,7 +1245,7 @@ def check_casting_related(pif):
             for mod in rels[m] - rels[r]:
                 if (r, mod,) not in added:
                     print("insert into casting_related (model_id, related_id, section_id) "
-                          "values ('%s', '%s', '%s');" % (r, mod, section))
+                          f"values ('{r}', '{mods}', '{section}');")
                     added.add((r, mod,))
 
 
@@ -1395,7 +1369,7 @@ def find_missing_variations(pif, *args):
         alias = alias[0]['alias.id'] if alias else ''
 
         vars = get_vars(mod_id)
-        for other_mod in pif.dbh.fetch_casting_relateds(mod_id, flags=config.FLAG_CASTING_RELATED_SHARED):
+        for other_mod in pif.dbh.fetch_casting_relateds(mod_id, flags=config.Flag.CASTING_RELATED_SHARED):
             for var, date in get_vars(other_mod['casting_related.related_id']).items():
                 if var[0].isdigit():
                     if var in vars:

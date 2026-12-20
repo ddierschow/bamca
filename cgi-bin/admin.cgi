@@ -1,4 +1,4 @@
 #!/usr/local/bin/python
 import cgihook  # noqa: F401
 import mannum
-mannum.admin_main('editor', dbedit='ma')
+mannum.cgi_admin_main('editor', dbedit='ma')

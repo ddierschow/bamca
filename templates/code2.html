@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{%- import "showix.html" as showix -%}
+
+{%- macro matrix_entry(entry) -%}
+<a href="{{ entry.data.link }}">{{ entry.data.var }}<br>
+<center><table class="spicture"><tr><td class="spicture">{{ entry.data.img }}</td></tr></table></center></a>
+<table class="vartable">
+<tr><td class="varentry"><i>{{ entry.data.text_description }}</i></td></tr>
+</table>
+{%- endmacro -%}
+
+{% block page_body %}
+{% if header %}{{ header }}{% endif %}
+
+{{ showix.format_matrix(matrix, matrix_entry) }}
+
+{% if footer %}{{ footer }}{% endif %}
+{% endblock page_body %}

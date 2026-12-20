@@ -1,22 +1,19 @@
-{%- extends "base.html" -%}
+{% extends "base.html" %}
 {%- import "showix.html" as showix -%}
 
-{%- macro vs_entry(entry) -%}
-  <center>
-   <table class="entry">
-    <tr><td class="modelname monospace centerize">{{ entry.id }}</td></tr>
-    <tr><td><center>
-     {{ entry.lname }}
-     {{ entry.desclist }}    </center></td></tr>
-   </table>
-  </center>
+{%- macro matrix_entry(entry) -%}
+  <center><table class="entry"><tr><td width="20%"></td><td width="60%">
+<center><span class="monospace modelname">{{ entry.data.shown_id }}</span></td>
+<td width="20%"></td></tr>
+   <tr><td colspan="3"><a href="{{ entry.data.link }}">{{ entry.data.img }}<br><b>{{ entry.data.name }}</b></a>
+   <table class="vartable"><tr><td class="varentry"><i>{{ entry.data.description }}</i></td></tr> </table>
+  </center></td></tr></table></center>
 {%- endmacro -%}
 
-{%- macro vs_entry(entry) -%}
-{{ entry }}
-{%- endmacro -%}
+{% block page_body %}
+{% if header %}{{ header }}{% endif %}
 
-{%- block page_body -%}
-body
-{{ showix.format_matrix(llineup, vs_entry) }}
-{%- endblock page_body -%}
+{{ showix.format_matrix(matrix, matrix_entry) }}
+
+{% if footer %}{{ footer }}{% endif %}
+{% endblock page_body %}

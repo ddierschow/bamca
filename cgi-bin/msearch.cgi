@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import search   # noqa: E402
-search.run_search('search')
+import cgihook  # noqa: F401
+import search
+search.cgi_run_search('search')

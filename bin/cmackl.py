@@ -39,8 +39,8 @@ def format_mack_html(pif, amods):
     res = [render.Entry(data={
         'id': f'{x[0]}{x[1]:02}-{x[2]}',
         'name': y['base_id.rawname'].replace(';', ' '),
-        'href': 'single.cgi?id=' + y['base_id.id'],
-        'imgstr': pif.ren.format_image_required(y['base_id.id'], prefix=mbdata.IMG_SIZ_SMALL),
+        'href': f'/id/{y['base_id.id']}/',
+        'imgstr': pif.ren.img.format_required(y['base_id.id'], prefix=mbdata.ImgSiz.SMALL),
         'mack_id_unf': x,  # for internal use
     }, class_name='rw' if not x[0] else 'sf' if x[0] == 'MB' else 'mb') for x, y in amods]
     return [render.Range(entry=res)] if res else []
@@ -49,7 +49,7 @@ def format_mack_html(pif, amods):
 def format_mack_text(pif, amods):
     sharedsets = []
     for pair in [[x['casting_related.model_id'], x['casting_related.related_id']]
-                 for x in pif.dbh.fetch_casting_relateds(flags=config.FLAG_CASTING_RELATED_SHARED)]:
+                 for x in pif.dbh.fetch_casting_relateds(flags=config.Flag.CASTING_RELATED_SHARED)]:
         for shared in sharedsets:
             if pair[0] in shared or pair[1] in shared:
                 shared.update(pair)
@@ -85,10 +85,10 @@ def format_mack_text(pif, amods):
                     continue
                 for mod in mfiles[mfile]:
                     primary = (
-                        pif.ren.fmt_check()
-                        if not mod.get('alias.id') or (mod.get('alias.flags', 0) & config.FLAG_ALIAS_PRIMARY) != 0
+                        useful.sym.check()
+                        if not mod.get('alias.id') or (mod.get('alias.flags', 0) & config.Flag.ALIAS_PRIMARY) != 0
                         else '')
-                    modlink = pif.ren.format_link('single.cgi?id=' + mod['base_id.id'], mod['base_id.id'])
+                    modlink = useful.fmt.link(f"/id/{mod['base_id.id']}/", mod['base_id.id'])
                     if ent['man']:
                         ent['primary'] = '<br>'.join([ent['primary'], primary])
                         ent['man'] = '<br>'.join([ent['man'], modlink])
@@ -113,18 +113,17 @@ def format_mack_text(pif, amods):
     return [render.Range(entry=res)] if res else []
 
 
-@basics.web_page
-def mack_lineup(pif):
+@basics.cgi_page
+def cgi_mack_lineup(pif):
     pif.ren.set_button_comment(pif, keys={'rg': 'region', 'sec': 'sect', 'start': 'start', 'end': 'end'})
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
+    pif.ren.hierarchy_append('/database/', 'Database')
     pif.ren.hierarchy_append(pif.request_uri, 'Mack Numbers')
-    pif.ren.print_html()
 
     series = ['RW', 'SF'] if pif.form.get_str('sect', 'all') == 'all' else [pif.form.get_str('sect').upper()]
-    range = pif.form.get_str('range', 'all')
-    start = 1 if range == 'all' else pif.form.get_int('start', 1)
-    end = config.MAX_MACK_NUMBER if range == 'all' else pif.form.get_int('end', config.MAX_MACK_NUMBER)
+    nrange = pif.form.get_str('range', 'all')
+    start = 1 if nrange == 'all' else pif.form.get_int('start', 1)
+    end = config.MAX_MACK_NUMBER if nrange == 'all' else pif.form.get_int('end', config.MAX_MACK_NUMBER)
     text_list = pif.form.get_str('text', 'pic') == 'txt'
 
     amods = mack_models(pif, start, end, series)
@@ -138,12 +137,12 @@ def mack_lineup(pif):
             note += "  Use a start number that isn't higher than the end number."
         raise useful.SimpleError(note, status=406)
 
-    lsec = render.Section(section=pif.dbh.fetch_sections({'page_id': pif.page_id})[0], range=ranges)
+    lsec = render.Section(section=pif.dbh.fetch_sections(page_id=pif.page_id)[0], range=ranges)
     if text_list:
         llineup = render.Listix(section=[lsec])
         lsec.headers = {'id': 'Mack ID', 'man': 'MAN ID', 'name': 'Name', 'year': 'Year', 'error': ''}
         lsec.colist = ['id', 'man', 'primary', 'name', 'year', 'error']
-        return pif.ren.format_template('simplelistix.html', llineup=llineup)
+        return pif.ren.format_template('simplix.html', listix=llineup)
     llineup = render.Matrix(section=[lsec])
     return pif.ren.format_template('mack.html', llineup=llineup.prep())
 

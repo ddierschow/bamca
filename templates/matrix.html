@@ -3,7 +3,8 @@
 {% block page_body %}
 
 {% macro matrix_formatter(ent) %}
-{{ render.fmt_anchor(ent.anchor) }}
+{% if ent.anchor %}<i id="{{ ent.anchor }}"></i>
+{%- endif %}
 {%- if ent.data.prodpic -%}
 <table width="100%"><tr><td width="400"><img src="/{{ ent.data.prodpic }}"></td><td>
 {%- endif -%}

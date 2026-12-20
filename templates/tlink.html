@@ -1,4 +1,5 @@
 {%- extends "tlinks.html" -%}
+{%- from "showix.html" import format_button_input, format_button_reset -%}
 
 {%- block page_body -%}
 
@@ -6,7 +7,7 @@
 
 <hr>
 Do you have a comment about this link?  Please send it to us.
-<form action="../pages/comment.php" method="post" name="comment">
+<form action="/comment/" method="post" name="comment">
 
 <table>
 <tr><td>My Subject</td><td><input type="text" name="mysubject" size=80 maxlength=80></td></tr>
@@ -15,8 +16,8 @@ Do you have a comment about this link?  Please send it to us.
 <tr><td>My E-mail Address</td><td><input type="text" name="myemail" size=80 maxlength=80> (optional)</td></tr>
 </table>
 
-{{ render.format_button_input() }} -
-{{ render.format_button_reset('comment') }}
+{{ format_button_input() }} -
+{{ format_button_reset('comment') }}
 {{ extra }}
 </form>
 

@@ -1,8 +1,10 @@
 <?php
+$LOCKDOWN = 0;
 set_include_path(get_include_path() . PATH_SEPARATOR . $_SERVER['DOCUMENT_ROOT']);
 set_include_path(get_include_path() . PATH_SEPARATOR . $_SERVER['DOCUMENT_ROOT'] . '/bin');
-include "config.php";
 include "db.php";
+$IMG_DIR_ART = 'pic/gfx';
+$IMG_DIR_ICON = 'pic/icon';
 
 $pif = 0;
 
@@ -93,7 +95,6 @@ function GetPageInfo($page_id, $get_limits=0) {
     $pif['hierarchy'] = array();
     $pif['host'] = getenv('SERVER_NAME');
     $pif['docroot'] = getenv('DOCUMENT_ROOT');
-    $pif['cgibin'] = $pif['docroot'] . '/../cgi-bin';
     $pif['is_beta'] = 0;
     $pif['is_alpha'] = 0;
     $pif['user_id'] = 0;
@@ -101,7 +102,7 @@ function GetPageInfo($page_id, $get_limits=0) {
 	$pif['is_beta'] = 1;
     if (substr($pif['host'], 0, 6) == 'alpha.')
 	$pif['is_alpha'] = 1;
-    $cfg = BarFile($pif['cgibin'] . '/.config', 'bamca.org');
+    $cfg = BarFile($pif['docroot'] . '/../cgi-bin/.config', 'bamca.org');
     foreach (array_slice($cfg[0], 1) as $c) {
 	$nl = explode(',', trim($c));
 	$pif[$nl[0]] = $nl[1];
@@ -148,7 +149,7 @@ function GetPageInfo($page_id, $get_limits=0) {
     $pif['messages'] = '';
 
     if ($get_limits) {
-        $answer = Fetch("select min(year), max(year), max(number) from lineup_model", $pif);
+        $answer = Fetch("select min(year), max(year), max(number) from lineup_model where region not like 'X%' and (flags & 8) = 0", $pif);
         $pif['line_year_start'] = $answer[0]['min(year)'];
         $pif['line_year_end'] = $answer[0]['max(year)'];
         $pif['max_number'] = $answer[0]['max(number)'];
@@ -164,7 +165,6 @@ function DoHead($pif) {
 <title>" . $pif['title'] . "</title>
 <meta http-equiv=\"content-type\" content=\"text/html; charset=ISO-8859-1\">
 <script defer src=\"https://use.fontawesome.com/releases/v5.0.8/js/all.js\"></script>
-<script defer src=\"https://use.fontawesome.com/releases/v5.0.8/js/v4-shims.js\"></script>
 <link rel=\"icon\" href=\"https://www.bamca.org/pic/gfx/favicon.ico\" type=\"image/x-icon\" />
 <link rel=\"shortcut icon\" href=\"https://www.bamca.org/pic/gfx/favicon.ico\" type=\"image/x-icon\" />
 <link rel=\"stylesheet\" href=\"/styles/main.css\" type=\"text/css\">
@@ -206,7 +206,7 @@ function DoPageHeader($pif) {
 	    DoTextButtonLink('upload', "http://" . $pif['host'] . "/cgi-bin/upload.cgi");
 	}
 	if (CheckPerm($pif, 'a')) {
-	    DoTextButtonLink('control_panel', "http://" . $pif['host'] . "/stuff.php");
+	    DoTextButtonLink('control_panel', "http://" . $pif['host'] . "/panel/");
 	}
 	echo "</td></tr>\n";
     }
@@ -396,7 +396,7 @@ function DoButtonComment($pif, $args='') {
     else
 	$args = 'page_id=' . $pif['page_id'];
     echo '<div class="comment_box">';
-    DoTextButtonLink('comment on<br>this page', "/pages/comment.php?" . $args);
+    DoTextButtonLink('comment on<br>this page', "/comment/?" . $args);
     echo "</div>\n";
 }
 
@@ -411,7 +411,7 @@ function PageFooter($pagename) {
 
     echo "<div class=\"comment_button\">\n";
     echo "<div class=\"comment_box\">\n";
-    DoTextButtonLink("COMMENT ON<br>THIS PAGE", "/pages/comment.php?page=$pagename", "textbutton");
+    DoTextButtonLink("COMMENT ON<br>THIS PAGE", "/comment/?page=$pagename", "textbutton");
     echo "</div>\n</div>\n</div>\n";
 }
 

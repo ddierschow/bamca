@@ -1,4 +1,4 @@
 #!/usr/local/bin/python
 import cgihook  # noqa: F401
 import nontoy
-nontoy.calendar('calendar')
+nontoy.cgi_calendar('calendar')

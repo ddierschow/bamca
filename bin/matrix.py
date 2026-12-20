@@ -2,7 +2,6 @@
 
 import glob
 import os
-import re
 
 import basics
 import config
@@ -10,16 +9,14 @@ import mbdata
 import render
 import useful
 
-d_re = re.compile(r'%\d*d')
-
 
 class MatrixFile(object):
-    def __init__(self, pif):
+    def __init__(self, pif, page_id=None, cat_id=None):
         self.tables = []
         self.text = []
         self.dates = set()
-        self.page = pif.form.get_str('page')
-        self.cat_id = pif.form.get_str('cat')
+        self.page = page_id
+        self.cat_id = cat_id
         self.large = pif.form.get_bool('large')
         self.entry_count = self.picture_count = 0
         if self.page:
@@ -29,46 +26,46 @@ class MatrixFile(object):
 
     def create_ent(self, pif, ent, sec):
         ent = pif.dbh.make_mat_item(ent, sec)
-        ent.pdir = ent.pdir or pif.ren.pic_dir
+        ent.pdir = ent.pdir or pif.ren.img.pic_dir
         if not ent.sub_id_matches:  # not associted with ent.sub_id
             return None
 
         if ent.mod_id.startswith('matrix.'):
-            ent.image = pif.ren.format_image_required(
+            ent.image = pif.ren.img.format_required(
                 [f'{ent.mod_id.replace(".", "_")}-{ent.sub_id}', f'{ent.mod_id.replace(".", "_")}'],
-                prefix=mbdata.IMG_SIZ_SMALL, pdir=config.IMG_DIR_MAN, nopad=True, blank=True)
+                prefix=mbdata.ImgSiz.SMALL, pdir=config.ImgDir.MAN.rel, nopad=True, blank=True)
         elif ent.model_type == 'MP':
-            ent.image = pif.ren.format_image_required(
-                ent.mod_id, prefix=mbdata.IMG_SIZ_SMALL, pdir=config.IMG_DIR_MAN, nopad=True, blank=True)
+            ent.image = pif.ren.img.format_required(
+                ent.mod_id, prefix=mbdata.ImgSiz.SMALL, pdir=config.ImgDir.MAN.rel, nopad=True, blank=True)
         elif ent.model_type == 'BK':
-            ent.image = pif.ren.format_image_required(
-                ent.mod_id, prefix=mbdata.IMG_SIZ_SMALL, pdir=config.IMG_DIR_BOOK, nopad=True, blank=True)
+            ent.image = pif.ren.img.format_required(
+                ent.mod_id, prefix=mbdata.ImgSiz.SMALL, pdir=config.ImgDir.BOOK.rel, nopad=True, blank=True)
         elif ent.is_no_variation:
-            ent.image = pif.ren.format_image_optional(
-                f'{ent.mod_id}', prefix=mbdata.IMG_SIZ_SMALL, pdir=config.IMG_DIR_MAN, nopad=True)
+            ent.image = pif.ren.img.format_optional(
+                f'{ent.mod_id}', prefix=mbdata.ImgSiz.SMALL, pdir=config.ImgDir.MAN.rel, nopad=True)
         elif ent.range_id and sec.img_format:
-            ent.image = pif.ren.format_image_required(
-                useful.clean_name(sec.img_format % ent.range_id, '/'), pdir=ent.pdir)
+            ent.image = pif.ren.img.format_required(
+                useful.fil.clean_name(sec.img_format % ent.range_id, '/'), pdir=ent.pdir)
         elif ent.var.var:
             if self.cat_id:
-                ent.image = pif.ren.format_image_required(
-                    f'{ent.mod_id}-{ent.var.picture_id}', prefix=mbdata.IMG_SIZ_SMALL, pdir=config.IMG_DIR_VAR, nopad=True)
+                ent.image = pif.ren.img.format_required(f'{ent.mod_id}-{ent.var.picture_id}', prefix=mbdata.ImgSiz.SMALL,
+                                                        pdir=config.ImgDir.VAR.rel, nopad=True)
             else:
-                ent.image = pif.ren.format_image_optional(
-                    f'{ent.mod_id}-{ent.var.picture_id}', prefix=mbdata.IMG_SIZ_SMALL, pdir=config.IMG_DIR_VAR, nopad=True)
+                ent.image = pif.ren.img.format_optional(f'{ent.mod_id}-{ent.var.picture_id}', prefix=mbdata.ImgSiz.SMALL,
+                                                        pdir=config.ImgDir.VAR.rel, nopad=True)
         elif '%' in sec.link_format:
-            ent.image = pif.ren.format_image_required(
-                useful.clean_name(sec.link_format % ent.range_id, '/'), prefix=mbdata.IMG_SIZ_SMALL,
+            ent.image = pif.ren.img.format_required(
+                useful.fil.clean_name(sec.link_format % ent.range_id, '/'), prefix=mbdata.ImgSiz.SMALL,
                 pdir=ent.pdir, blank=True)
         else:
-            ent.image = pif.ren.format_image_required(
-                useful.clean_name(sec.link_format, '/'), prefix=mbdata.IMG_SIZ_SMALL, pdir=ent.pdir, blank=True)
+            ent.image = pif.ren.img.format_required(
+                useful.fil.clean_name(sec.link_format, '/'), prefix=mbdata.ImgSiz.SMALL, pdir=ent.pdir, blank=True)
         return ent
 
     def from_db(self, pif):
-        pif.ren.hierarchy_append('/cgi-bin/matrix.cgi', 'Series')
-        pif.ren.hierarchy_append(f'/cgi-bin/matrix.cgi?page={self.page}', pif.ren.title)
-        secs = pif.dbh.make_sec_items(pif.dbh.fetch_sections({'page_id': pif.page_id}))
+        pif.ren.hierarchy_append('/series/', 'Series')
+        pif.ren.hierarchy_append(f'/series/{self.page}/', pif.ren.title)
+        secs = pif.dbh.make_sec_items(pif.dbh.fetch_sections(page_id=pif.page_id))
         ents = pif.dbh.fetch_matrix_models_variations(pif.page_id)
         for sec in secs:
             sec.text = ''
@@ -87,8 +84,8 @@ class MatrixFile(object):
         if not (cat := pif.dbh.fetch_category(self.cat_id)):
             raise useful.SimpleError(f'Category not found. {self.cat_id}', status=404)
         pif.ren.title = cat['name']
-        pif.ren.hierarchy_append('/database.php#cats', 'By Categories')
-        pif.ren.hierarchy_append(f'/cgi-bin/matrix.cgi?cat={self.cat_id}', cat['name'])
+        pif.ren.hierarchy_append('/database/#cats', 'By Categories')
+        pif.ren.hierarchy_append(f'/cat/{self.cat_id}/', cat['name'])
         sec = pif.dbh.make_sec_item({  # maybe make this the section for page_id='matrix'?
             'id': 'cat',
             'page_id': 'matrix',
@@ -98,7 +95,7 @@ class MatrixFile(object):
             'name': '',
             'columns': 4,
             'start': 0,
-            'pic_dir': pif.ren.pic_dir,
+            'pic_dir': pif.ren.img.pic_dir,
             'disp_format': '',
             'link_format': '',
             'img_format': '',
@@ -108,7 +105,7 @@ class MatrixFile(object):
         sec.ents = {}
 
         def add_ent(var):
-            range_id = var['v.mod_id'] + '-' + var['v.var']
+            range_id = f"{var['v.mod_id']}-{var['v.var']}"
             if range_id in sec.ents:
                 return
             var.update({
@@ -143,13 +140,12 @@ class MatrixFile(object):
 
     def matrix(self, pif):
         llineup = render.Matrix(id=pif.page_name, note='\n'.join(self.text), columns=4)
-        comments = set()
 
         for table in self.tables:
-            # useful.write_comment('add_table', table)
-            section_name = pif.ren.fmt_hidden(table.name, table.is_hidden)
+            # useful.msg.comment('add_table', table)
+            section_name = useful.fmt.hidden(table.name, table.is_hidden)
             if not (table.hide_image) and (table.id not in pif.page_id.split('.')):
-                img = pif.ren.format_image_optional(table.id, pdir=table.pic_dir, nopad=True)
+                img = pif.ren.img.format_optional(table.id, pdir=table.pic_dir, nopad=True)
                 if img:
                     section_name += ('<br>' if section_name else '') + img
             section = render.Section(id=table.id, name=section_name, anchor=table.id, columns=table.columns)
@@ -161,17 +157,17 @@ class MatrixFile(object):
                     elif len(self.dates) > 1:
                         section.name += f" {dates[0]}-{dates[-1]}"
                 else:
-                    lm = pif.dbh.fetch_lineup_model(f"mod_id='{pif.page_id}' and sub_id='{section.id}'")
+                    lm = pif.dbh.fetch_lineup_model({"mod_id": f"{pif.page_id}", "sub_id": f"{section.id}"})
                     section.name += f' ({pif.page_id}/{section.id}) '
-                    section.name += pif.ren.format_link(
-                        f"mass.cgi?tymass=lm_series&page_id={pif.page_id}&section_id={section.id}",
-                        pif.ren.fmt_star("green" if lm else "red"))
-                    section.name += pif.ren.format_link(
-                        pif.dbh.get_editor_link('section', page_id=pif.page_id, id=section.id),
-                        ' ' + pif.ren.fmt_edit(color='white'))
-                    section.name += pif.ren.format_link(
-                        pif.dbh.get_editor_link('matrix_model', page_id=pif.page_id, section_id=section.id),
-                        ' ' + pif.ren.fmt_mini(icon='square-plus', family='regular', color='white'))
+                    section.name += useful.fmt.link(
+                        f"/mass/lm_series/?page_id={pif.page_id}&section_id={section.id}",
+                        useful.sym.star("green" if lm else "red"))
+                    section.name += useful.fmt.link(
+                        useful.fmt.editor_link('section', page_id=pif.page_id, id=section.id),
+                        ' ' + useful.sym.edit(color='white'))
+                    section.name += useful.fmt.link(
+                        useful.fmt.editor_link('matrix_model', page_id=pif.page_id, section_id=section.id),
+                        ' ' + useful.sym.square_plus('white'))
 
                 if self.large:
                     section.columns = 1
@@ -180,26 +176,24 @@ class MatrixFile(object):
             range_ids.sort(key=lambda x: table.ents[x][0].display_order)
             for range_id in range_ids:
                 if section.id == 'cat':
-                    ran.entry.append(self.add_cell(pif, table.ents[range_id], table, comments))
+                    ran.entry.append(self.add_cell(pif, table.ents[range_id], table, pif.ren.foot_icons))
                 elif mods := mbdata.find_vs_variations(table.ents[range_id], table.id, str(range_id)):
-                    ran.entry.append(self.add_cell(pif, mods, table, comments))
+                    ran.entry.append(self.add_cell(pif, mods, table, pif.ren.foot_icons))
                 else:
-                    useful.write_comment('range no mods', range_id)
+                    useful.msg.comment('range no mods', range_id)
             section.range.append(ran)
             if table.note:
                 section.range.append(render.Range(entry=[render.Entry(
                     display_id=None, text=table.note, colspan=1 if self.large else table.columns, class_name=None,
                     style=None, also=None, data=None)]))
             llineup.section.append(section)
-        # llineup.tail = [pif.ren.format_image_art('bamca_sm'), '']
-        pif.ren.set_button_comment(pif, '')
-        llineup.tail = ['', '<br>'.join([mbdata.comment_designation[comment] for comment in sorted(comments)])]
-        useful.write_comment(f'{self.picture_count} / {self.entry_count} pictures')
+        # llineup.tail = [pif.ren.img.format_art('bamca_sm'), '']
+        useful.msg.comment(f'{self.picture_count} / {self.entry_count} pictures')
         return llineup
 
     def add_cell(self, pif, ents, table, comments):
         self.entry_count += 1
-        libdir = pif.ren.lib_dir
+        libdir = pif.ren.img.lib_dir
         entd = {}
         for ent in ents:
             entd.setdefault(ent.mod_id, [])
@@ -225,11 +219,11 @@ class MatrixFile(object):
         ent.additional = ent.modicons = ''
         if pif.is_allowed('a'):  # pragma: no cover
             ent.modicons = (
-                pif.ren.format_link(f'vars.cgi?edt=1&mod={ent.mod_id}', pif.ren.fmt_mini('gray', 'link')) + ' ' +
-                pif.ren.format_link(pif.dbh.get_editor_link('matrix_model', page_id=ent.page_id, mod_id=ent.mod_id),
-                                    pif.ren.fmt_edit(color="gray")) + ' ' +
-                pif.ren.format_link(f"upload.cgi?d={libdir}&n={ent.link}&c={ent.link}",
-                                    pif.ren.fmt_mini(icon="upload", color="gray")))
+                useful.fmt.link(f'/id/{ent.mod_id}/vars/?edt=1', useful.sym.link('gray')) + ' ' +
+                useful.fmt.link(useful.fmt.editor_link('matrix_model', page_id=ent.page_id, mod_id=ent.mod_id),
+                                useful.sym.edit(color="gray")) + ' ' +
+                useful.fmt.link("/upload/", useful.sym.upload("gray"),
+                                args={'d': libdir, 'n': ent.link, 'c': ent.link}))
 
         if ent.is_no_variation:
             ent.picture_only = ent.no_variation = 1
@@ -254,7 +248,7 @@ class MatrixFile(object):
             ent.shown_id = ''
 
         ent.product = [ent.link]
-        prodpic = pif.ren.find_image_path(ent.product, suffix='jpg', largest='l', pdir=ent.pdir)
+        prodpic = pif.ren.img.find_path(ent.product, suffix='jpg', largest='l', pdir=ent.pdir)
         if prodpic:
             comments.add('c')
             ent.is_product_picture = 1
@@ -264,38 +258,41 @@ class MatrixFile(object):
         if ent.not_made:
             comments.add('n')
             ent.picture_only = 1
-        ent.spdir = mbdata.dirs_r.get(ent.pdir, ent.pdir)
+        ent.spdir = config.ImgDir.get_short(ent.pdir, ent.pdir)
 
         ent.href = ''
         if self.cat_id:
-            ent.href = f"vars.cgi?mod={ent.mod_id}&var={ent.var.var}"
+            ent.href = f"/id/{ent.mod_id}/{ent.var.var}/"
         elif ent.mod_id.startswith('matrix.'):
-            ent.href = f'/cgi-bin/matrix.cgi?page={ent.mod_id[7:]}#{ent.sub_id}'
+            ent.href = f'/series/{ent.mod_id[7:]}/#{ent.sub_id}'
         elif ent.model_type == 'MP':
-            if pif.ren.find_image_path(
-                    ent.pack.id, pdir=(config.IMG_DIR_PROD_PLAYSET[1:] if ent.pack.section_id == 'playset' else
-                                       config.IMG_DIR_PROD_PACK[1:]), largest=mbdata.IMG_SIZ_GIGANTIC):
+            if pif.ren.img.find_path(
+                    ent.pack.id, pdir=(config.ImgDir.PROD_PLAYSET.rel if ent.pack.section_id == 'playset' else
+                                       config.ImgDir.PROD_PACK.rel), largest=mbdata.ImgSiz.GIGANTIC):
                 comments.add('c')
                 self.picture_count += 1
                 ent.is_product_picture = 1
-            ent.href = f"packs.cgi?page=&id={ent.mod_id}"
+            ent.href = f"/pack/{ent.mod_id}/"
         elif ent.model_type == 'BK':
-            if pif.ren.find_image_path(ent.pack.id, pdir=(config.IMG_DIR_BOOK[1:]), largest=mbdata.IMG_SIZ_GIGANTIC):
+            if pif.ren.img.find_path(ent.pack.id, pdir=(config.ImgDir.BOOK.rel), largest=mbdata.ImgSiz.GIGANTIC):
                 comments.add('c')
                 self.picture_count += 1
                 ent.is_product_picture = 1
-            ent.href = f"pub.cgi?page=&id={ent.mod_id}"
+            ent.href = f"/pub/{ent.mod_id}/?page="
         elif not ent.mod_id:
-            if img := pif.ren.find_image_path(ent.link, largest='h'):
+            if img := pif.ren.img.find_path(ent.link, largest='h'):
                 ent.href = f'/{img}'
         elif ent.vs.ref_id:
-            ent.href = (
-                f"single.cgi?id={ent.mod_id}&"
-                f"dir={ent.spdir}&pic={ent.link}&ref={ent.vs.ref_id}&sec={ent.vs.sec_id}&ran={ent.vs.ran_id}")
+            if ent.base_id:
+                ent.href = f"/id/{ent.mod_id}/p/{ent.link}/"
+            else:
+                ent.href = (
+                    f"/id/{ent.mod_id}/?"
+                    f"dir={ent.spdir}&pic={ent.link}&ref={ent.vs.ref_id}&sec={ent.vs.sec_id}&ran={ent.vs.ran_id}")
         elif ent.var.var:
-            ent.href = f"vars.cgi?mod={ent.mod_id}&var={ent.var.var}"
+            ent.href = f"/id/{ent.mod_id}/{ent.var.var}/"
         else:
-            ent.href = f"single.cgi?dir={ent.spdir}&pic={ent.link}&id={ent.mod_id}"
+            ent.href = f"/id/{ent.mod_id}/?dir={ent.spdir}&pic={ent.link}"
         # ent.descriptions = [x for x in ent.description if x]
         # if ent.descriptions and not ent.is_no_variation:
         #     pass
@@ -311,80 +308,84 @@ class MatrixFile(object):
         ent.displayed_id = ent.shown_id
         ent.display_id = pif.page_name
 
-        entry = render.Entry(data=ent, class_name='bg_' + ent.style_id)
+        entry = render.Entry(data=ent, class_name=f'bg_{ent.style_id}')
         return entry
 
 
 def select_matrix(pif):
-    pif.ren.hierarchy_append('/cgi-bin/matrix.cgi', 'Series')
-    dirs = {
-        'pic/prod/series': 'Various Series',
-        'pic/prod/prcoll': 'Premiere and Collectible',
-        'pic/prod/premium': 'Superfast and Other Premium',
-        'pic/prod/code2': 'Code 2 Models',
-        'pic/prod/odds': 'Odds and Ends',
-    }
+    pif.ren.hierarchy_append('/series/', 'Series')
+    secs = pif.dbh.make_sec_items(pif.dbh.fetch_sections(page_id=pif.page_id))
+    for x in secs:
+        x.pages = []
+    dirs = {x.pic_dir: x for x in secs}
     ser = pif.dbh.make_page_items(pif.dbh.fetch_pages("id like 'matrix.%'", order='description,title'))
-    ents = {x: [] for x in dirs}
     for ent in ser:
-        pic_dir = ent.pic_dir if ent.pic_dir in ents else 'pic/prod/odds'
+        pic_dir = ent.pic_dir if ent.pic_dir in dirs else config.ImgDir.PROD_ODDS.rel
         ent.id = ent.id.split('.', 1)[-1]
-        link = f'<b><a href="?page={ent.id}">{ent.title}</a></b> - {ent.description}'
+        link = f'<b><a href="/series/{ent.id}/">{ent.title}</a></b> - {ent.description}'
         if not ent.is_hidden:
-            ents[pic_dir].append(link)
+            dirs[pic_dir].pages.append(link)
         elif pif.is_allowed('a'):  # pragma: no cover
-            ents[pic_dir].append(pif.ren.fmt_hidden(link, ent.is_hidden))
+            dirs[pic_dir].pages.append(useful.fmt.hidden(link, ent.is_hidden))
 
     return render.Listix(section=[render.Section(id='ml', range=[
-        render.Range(id='ml', name=title, entry=ents[pic_dir]) for pic_dir, title in dirs.items()])])
+        render.Range(id='ml', name=x.name, entry=x.pages) for x in secs])])
 
 
-@basics.web_page
-def main(pif):
+@basics.cgi_page
+def cgi_series_main(pif):
+    return series_main(pif, page_id=pif.form.get_id('page'))
+
+
+def series_main(pif, page_id):
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
-    pif.ren.print_html()
-    matf = MatrixFile(pif)
+    pif.ren.hierarchy_append('/database/', 'Database')
+    pif.ren.set_button_comment(pif, '')
+    pif.ren.add_tail('icons')
+    matf = MatrixFile(pif, page_id=page_id)
     if matf.tables:
         llineup = matf.matrix(pif)
         return pif.ren.format_template('matrix.html', llineup=llineup.prep())
-    return pif.ren.format_template('simpleulist.html', llineup=select_matrix(pif))
+    return pif.ren.format_template('simplix.html', ullist=select_matrix(pif))
 
 
 def select_cats(pif):
-    pif.ren.hierarchy_append('/database.php#cats', 'By Categories')
+    pif.ren.hierarchy_append('/database/#cats', 'By Categories')
     lran = render.Range(id='ml', name="Model Categories")
     cats = pif.dbh.fetch_categories()
     for ent in cats:
-        link = '<b><a href="?cat=%(id)s">%(name)s</a> (%(id)s)</b>' % ent
-        if ent['flags'] & config.FLAG_CATEGORY_INDEXED:
+        link = (f'<b><a href="/cat/{ent["id"]}/">{ent["name"]}</a></b>' +
+                (f' ({ent["id"]})' if pif.is_allowed('a') else ''))
+        if ent['flags'] & config.Flag.CATEGORY_INDEXED:
             lran.entry.append(link)
         elif pif.is_allowed('a'):  # pragma: no cover
-            lran.entry.append(pif.ren.fmt_hidden(link, 1))
+            lran.entry.append(useful.fmt.hidden(link, 1))
     return render.Listix(section=[render.Section(id='ml', range=[lran])])
 
 
-@basics.web_page
-def cats_main(pif):
+@basics.cgi_page
+def cgi_cats_main(pif):
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
-    pif.ren.print_html()
-    matf = MatrixFile(pif)
+    pif.ren.hierarchy_append('/database/', 'Database')
+    matf = MatrixFile(pif, cat_id=pif.form.get_id('cat'))
     if matf.tables:
         llineup = matf.matrix(pif)
         return pif.ren.format_template('matrix.html', llineup=llineup.prep())
-    return pif.ren.format_template('simpleulist.html', llineup=select_cats(pif))
+    return pif.ren.format_template('simplix.html', ullist=select_cats(pif))
+
+
+# ---- commands -------------------------------------
 
 
 def check_pics(pif):
     fmts = {(x['page_id'], x['id']): x['link_format']
-            for x in pif.dbh.fetch_sections(where='page_id like "matrix.%"')}
+            for x in pif.dbh.fetch_sections_for_page_like('matrix.%')}
     probs = {}
     for ent in pif.dbh.fetch_matrix_models():
         fmt = fmts.get((ent['page_id'], ent['section_id']), '')
-        is_num_id = d_re.search(fmt)
+        is_num_id = mbdata.d_re.search(fmt)
         range_id = int(ent['range_id'] or 0) if is_num_id else ent['range_id']
-        image = useful.clean_name((fmt % range_id) if '%' in fmt else fmt, '/')
+        image = useful.fil.clean_name((fmt % range_id) if '%' in fmt else fmt, '/')
         if image != ent['base_id']:
             probs.setdefault(ent['page_id'], set())
             probs[ent['page_id']].add(ent['section_id'])
@@ -433,12 +434,31 @@ def move_section(pif, section_id, old_page_id, new_page_id):
         vs['ref_id'] = new_page_id
         print(pif.dbh.update_variation_select(vs))
     print('lineup_model')
-    for lm in pif.dbh.fetch_lineup_model({'mod_id="{old_page_id}" and picture_id="{section_id}"'}):
+    for lm in pif.dbh.fetch_lineup_model({'mod_id': f'"{old_page_id}"', 'picture_id': f'"{section_id}"'}):
         lm['lineup_model.mod_id'] = new_page_id
-        print(pif.dbh.update_lineup_model('id={lm["lineup_model.id"]', lm))
+        print(pif.dbh.update_lineup_model(f'id={lm["lineup_model.id"]}', lm))
 
 
 def check_base_id(pif, page_id=None, section_id=None):
+    for page in pif.dbh.make_page_items(pif.dbh.fetch_pages(where=f"id='{page_id}'" if page_id else "id like 'matrix.%'")):
+        for sec in pif.dbh.make_sec_items(pif.dbh.fetch_sections(where=[
+                f"page_id='{page.id}'", f"id='{section_id}'" if section_id else ""])):
+            lfmt = sec.link_format
+            if lfmt:
+                is_num_id = mbdata.d_re.search(lfmt)
+                for mod in pif.dbh.make_mat_items(pif.dbh.fetch_matrix_models(page_id=page.id, section=sec.id), sec):
+                    range_id = int(mod.range_id or 0) if is_num_id else mod.range_id
+                    calc_base_id = lfmt % range_id
+                    if mod.base_id != calc_base_id:
+                        print(mod.page_id, mod.section_id, mod.range_id)
+    ids = []
+    for x in pif.dbh.fetch_matrix_models():
+        if x['base_id'] in ids:
+            print('dup', x)
+            ids.append(x['base_id'])
+
+
+def blank_base_ids(pif, page_id=None, section_id=None):
     found = set()
     for mod in pif.dbh.fetch_matrix_models(page_id=page_id, section=section_id):
         if not mod['base_id']:
@@ -461,8 +481,8 @@ def set_base_id(pif, page_id, section_id, new_lfmt=None):
     pdir = sec['pic_dir'] or page['pic_dir']
     old_lfmt = sec['link_format']
     new_lfmt = sec['link_format'] = new_lfmt or sec['link_format']
-    is_old_num_id = d_re.search(old_lfmt)
-    is_new_num_id = d_re.search(new_lfmt)
+    is_old_num_id = mbdata.d_re.search(old_lfmt)
+    is_new_num_id = mbdata.d_re.search(new_lfmt)
     print(sec)
     print(pif.dbh.insert_or_update_section(sec))
     for model in pif.dbh.fetch_matrix_models(page_id=page_id, section=section_id):
@@ -493,7 +513,7 @@ def rename_range_id(pif, page_id, section_id, old_range_id, new_range_id):
     if not mm:
         print('no matrix model')
         return
-    is_num_id = d_re.search(lfmt)
+    is_num_id = mbdata.d_re.search(lfmt)
     mm['matrix_model.range_id'] = new_range_id
     old_range_id = int(old_range_id or 0) if is_num_id else old_range_id
     new_range_id = int(new_range_id or 0) if is_num_id else new_range_id
@@ -508,21 +528,21 @@ def rename_series_pictures(pif, pdir, old_name, new_name):  # pragma: no cover
     new_name = new_name.lower()
     if old_name == new_name:
         return
-    patt1 = useful.relpath('.', pdir, f'?_{old_name}.*')
+    patt1 = useful.fil.relpath('.', pdir, f'?_{old_name}.*')
     pics = glob.glob(patt1)
     for old_pic in pics:
         new_pic = old_pic.replace(f'_{old_name}.', f'_{new_name}.')
         pif.ren.comment("rename", old_pic, new_pic)
-        useful.write_message("rename", old_pic, new_pic, "<br>")
+        useful.msg.write("rename", old_pic, new_pic, "<br>")
         os.rename(old_pic, new_pic)
         pif.dbh.rename_photo_credit(pdir, old_name, new_name)
 
-    patt2 = useful.relpath('.', pdir, f'{old_name}.*')
+    patt2 = useful.fil.relpath('.', pdir, f'{old_name}.*')
     pics = glob.glob(patt2)
     for old_pic in pics:
         new_pic = old_pic.replace(f'{old_name}.', f'{new_name}.')
         pif.ren.comment("rename", old_pic, new_pic)
-        useful.write_message("rename", old_pic, new_pic, "<br>")
+        useful.msg.write("rename", old_pic, new_pic, "<br>")
         os.rename(old_pic, new_pic)
         pif.dbh.rename_photo_credit(pdir, old_name, new_name)
 
@@ -552,6 +572,7 @@ cmds = [
     ('d', check_dups, "check dups"),
     ('m', move_section, "move section: section_id old_page_id new_page_id"),
     ('cb', check_base_id, "check base id"),
+    ('bb', blank_base_ids, "blank base ids"),
     ('b', set_base_id, "set base id: page_id section_id [new_link_format]"),
     ('r', rename_range_id, "rename range id base id: page_id section_id old_range_id new_range_id"),
     ('i', import_list, "import list: page_id section_id barfile"),

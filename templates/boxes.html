@@ -1,4 +1,6 @@
 {%- extends "base.html" -%}
+{%- from "showix.html" import class_id, format_button_input, format_button_reset -%}
+
 
 {%- block page_body -%}
 {% if llistix %}
@@ -21,7 +23,7 @@ several different styles.<p>
 
 Choose which boxes you would like to see:<p>
 
-<form action="/cgi-bin/boxart.cgi" method="get" name="box">
+<form action="/box/" method="get" name="box">
 
 <table>
  <tr>
@@ -71,8 +73,8 @@ Choose which boxes you would like to see:<p>
  <tr>{{ menubox('E', 'rw05d') }}{{ menubox('K', 'sf19c') }} </tr>
  <tr>{{ menubox('F', 'rw06d') }}{{ menubox('L', 'sf21c') }} </tr>
 </table><p>
-{{ render.format_button_input('see the boxes') }}
-{{ render.format_button_reset('box') }}
+{{ format_button_input('see the boxes') }}
+{{ format_button_reset('box') }}
 </form>
 
 <p>
@@ -82,24 +84,26 @@ The basis for the information on this page is <a href="http://www.mboxcommunity.
 
 {% macro lister(llistix) %}
 {% for section in llistix.section %}
-{{ render.fmt_anchor(section.anchor) }}
+{% if section.anchor %}<i id="{{ section.anchor }}"></i>
+{%- endif %}
 <table class="tb">
 {% if section.name %}
  <tr>
-  <th colspan="{{ section.colist|length }}" class="{{ render.class_id('sh', section.id) }}">{{ section.name }}</th>
+  <th colspan="{{ section.colist|length }}" class="{{ class_id('sh', section.id) }}">{{ section.name }}</th>
  </tr>
 {% endif %}
 <tr class="er">
 {%- for col in section.colist %}
-{#  <th class="{{ render.class_id('eh', section.id) }}{{ render.class_id('eh', range.id) }}">{{ section.headers[col] }}</th> #}
-  <th class="{{ render.class_id('eh', section.id, range.id) }}">{{ section.headers[col] }}</th>
+{#  <th class="{{ class_id('eh', section.id) }}{{ class_id('eh', range.id) }}">{{ section.headers[col] }}</th> #}
+  <th class="{{ class_id('eh', section.id, range.id) }}">{{ section.headers[col] }}</th>
 {%- endfor -%}
 </tr>
 {%- for range in section.range %}
-{{ render.fmt_anchor(range.anchor) }}
+{% if range.anchor %}<i id="{{ range.anchor }}"></i>
+{%- endif %}
 {% if range.name %}
  <tr>
-  <th colspan="{{ range.colist|length }}" class="{{ render.class_id('sh', range.id) }}">{{ range.name }}</th>
+  <th colspan="{{ range.colist|length }}" class="{{ class_id('sh', range.id) }}">{{ range.name }}</th>
  </tr>
 {% endif %}
 {%- for entry in range.entry %}

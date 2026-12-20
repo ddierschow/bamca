@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{%- from "showix.html" import format_button_input -%}
 
 {% block page_body %}
 
@@ -13,7 +14,7 @@ Note that by registering, you are agreeing to this site storing cookies on your 
 These cookies are to give you access to pages and information that cannot normally
 be seen without logging in.  By registering, you agree to this happening.<p>
 
-<form method="post" action="/cgi-bin/signup.cgi">
+<form method="post" action="/signup/">
 {{ page.token }}
 <table>
  <tr>
@@ -51,7 +52,7 @@ be seen without logging in.  By registering, you agree to this happening.<p>
   <td><input type="text" name="interests" size="64" maxlength="256"></td>
  </tr>
  <tr>
-  <td>{{ render.format_button_input('register') }}  </td>
+  <td>{{ format_button_input('register') }}  </td>
  </tr>
 </table>
 {% if dest %}<input type="hidden" name="dest" value="{{ dest }}">{% endif %}

@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{%- from "showix.html" import format_button -%}
+
+{% block page_body %}
+
+{% macro warn_number(num) %}
+{% if num > 0 %}<span class="warning">{{ num }}</span>{% else %}&nbsp;{% endif %}
+{% endmacro %}
+
+<table width=1024px cellpadding=0 cellspacing=0>
+ <tr><td colspan={{ meatcols + 2 }} class="boxborder"></td></tr>
+ <tr>
+  <td class="boxborder" rowspan=4><img src="/pic/gfx/red4x4.gif"></td>
+{% for sec in sections %}{% if sec.id.startswith('c') %}
+  <td class="linklist {{ sec.category }}" rowspan="{{ sec.start }}">
+
+<b class="largish"><ul>
+{% for ent in sec.links -%}
+{% if ent.link_type == 's' -%}<li>{% endif %}
+<a href="{{ ent.url }}">{{ ent.name }}</a>
+{% endfor %}
+</ul></b>
+  </td>
+{% endif %}{% endfor %}
+
+  <td class="boxborder" rowspan=4><img src="/pic/gfx/red4x4.gif"></td>
+ </tr>
+
+ <tr><td colspan=2>
+  <div class="database high" id="sps" onclick="document.getElementById('supersearch').click();">
+  <a href="/search/" id="supersearch">supersearch</a>
+  </div>
+  <div class="database high" id="dbc" onclick="document.getElementById('database').click();">
+  <a href="/database/" id="database">database</a>
+  </div>
+ </td></tr>
+
+ <tr>
+
+  <td colspan={{ meatcols }} class="high">
+<center>
+{% for ent in sec_lu.l1.links %}
+{{ format_button(ent.name, ent.url) }}
+{% endfor %}
+</center>
+  </td>
+
+ </tr>
+
+ <tr>
+  <td colspan="{{ meatcols }}"><center><i>
+{% for ent in sec_lu.l2.links %}{% if ent.link_type == 's' %} - {% endif %}<a href="{{ ent.url }}">{{ ent.name }}</a>{% endfor %}
+  </i></center></td>
+ </tr>
+
+ <tr><td colspan={{ meatcols + 2}} class="boxborder"></td></tr>
+ <tr><td colspan={{ meatcols + 2}}>&nbsp;</td></tr>
+ <tr><td colspan={{ meatcols + 2}} class="boxborder"></td></tr>
+ <tr>
+  <td class="boxborder"></td>
+  <td colspan={{ meatcols }}>
+   <table><tr><td width="144">
+   Errors found:</td><td width="48"> {{ warn_number(errcounter) }}
+   </td>
+   <td>
+{{ format_button('see', "/traverse/?d=../../logs") }}
+{{ format_button('clear', "/editor/?clear=1") }}
+   </td>
+   <td><span class="warning">
+{% if newerrors %}{% for ent in newerrors %}{{ ent.id }} ({{ ent.health }}) {% endfor %}{% endif %}
+</span>
+   </td></tr>
+
+   <tr><td>
+   New users:</td><td>{{ warn_number(newusers | length) }}</td><td>
+   <span class="warning">
+{{ format_button('see', "/user/") }}
+{% if newusers %}{% for ent in newusers %}{{ ent.user_id }}{% endfor %}{% endif %}
+</span></td>
+   </tr>
+
+   <tr><td>
+   New links:</td><td>{{ warn_number(newlinks | length) }}</td><td>{{ format_button('see', "/links/edit/?sec=new") }}</td>
+   <td>
+{% for ent in sec_lu.l3.links %}{% if ent.link_type == 's' %} - {% endif %}<a href="{{ ent.url }}">{{ ent.name }}</a>{% endfor %}
+  </td></tr>
+
+   <tr><td>
+   New comments:</td><td>{{ warn_number(commentfiles | length) }}</td><td>
+   {{ format_button('see', "/traverse/?d=../../comments") }}</td>
+   <td>
+{% for ent in sec_lu.l4.links %}{% if ent.link_type == 's' %} - {% endif %}<a href="{{ ent.url }}">{{ ent.name }}</a>{% endfor %}
+</td></tr>
+
+   <tr><td>
+   Tumblr spool:</td><td>{{ warn_number(tumblr | length) }}</td><td>
+   {{ format_button('see', "/tumblr/") }}</td></tr>
+
+   <tr><td>
+   Images:</td><td>{{ warn_number(imagefiles | length) }}</td>
+   <td colspan="2">Newest upload: {{ imagename }} -
+   Next random pics ID: {{ randompics.next_id }} - Number waiting: {{ randompics.count }}</td></tr>
+   </table>
+  </td>
+  <td class="boxborder"></td>
+ </tr>
+ <tr><td colspan={{ meatcols + 2 }} class="boxborder"></td></tr>
+
+</table>
+
+<img src="/pic/gfx/hruler1024.gif">
+
+{% endblock page_body %}

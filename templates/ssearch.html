@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{%- import "showix.html" as showix -%}
+
+{%- macro matrix_entry(entry) -%}
+{% if list_type == 'v' %}
+{% if entry.data.prefix == 'l' %}
+  <table class="entry centered">
+ <tr><td class="width_l center"><a href="{{ entry.data.link }}">{{ entry.data.img }}</a></td>
+   <td class="width_m center toppy"><table width="100%"><tr>
+  <td width="10%">{{ entry.data.c2 }}</td><td class="modelname monospace centerize">
+{{ entry.data.mod_id }}-{{ entry.data.var }}</td><td width="10%"></td></tr></table><p>
+  <div class="width_m toppy center"><a href="{{ entry.data.link }}"><b>{{ entry.data.name }}</b></a></div><p>
+<table class="vartable width_m"><tr><td class="varentry"><i>{{ entry.data.text_description }}</i></td></tr></table>
+<table class="inset width_m">
+    {% for dtitle, dvalue in entry.data.details %}
+<tr><td class="textleft">{{ dtitle }}</td><td class="textleft">{{ dvalue }}</td></tr>
+{% endfor %}
+f'</table>
+{{ entry.data.base_logos }}
+  </td></tr></table>
+{% else %}
+  <center><table class="entry"><tr><td width="20%">{{ entry.data.c2 }}</td><td width="60%">
+<center><span class="modelname monospace">{{ entry.data.mod_id }}-{{ entry.data.var }}</span></center></td>
+<td width="20%"></td></tr><tr><td colspan="3">
+   <center><a href="{{ entry.data.link }}" class="modelname">{{ entry.data.img }}<br>{{ entry.data.name }}</a>
+<table class="vartable"><tr><td class="varentry"><i>{{ entry.data.text_description }}</i></td></tr></table>
+  </center></td></tr></table></center>
+{% endif %}
+{% else %}
+  <table class="entry centered">
+    <tr>
+     <td width="32px" class="smallish"><i>{{ entry.data.first_year }}</i></td>
+     <td class="modelname monospace centerize">{{ entry.data.id }}</td>
+     <td width="32px">{{ entry.data.flag }}</td>
+    </tr>
+    <tr><td colspan="5"><center>{{ entry.data.lname }} {{ entry.data.desclist }}</center></td></tr>
+   </table>
+{% endif %}
+{%- endmacro -%}
+
+{% block page_body %}
+{% if header %}{{ header }}{% endif %}
+
+{{ showix.format_matrix(matrix, matrix_entry) }}
+
+{% if footer %}{{ footer }}{% endif %}
+{% endblock page_body %}

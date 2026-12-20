@@ -2,7 +2,6 @@
 <html>
 <?php
 include "../bin/basics.php";
-include "../config.php";
 $pif = GetPageInfo("error");
 DoHead($pif);
 DoPageHeader($pif);

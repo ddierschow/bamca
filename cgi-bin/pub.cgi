@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import prints   # noqa: E402
-prints.publication('pub')
+import cgihook  # noqa: F401
+import prints
+prints.cgi_publication('pub')

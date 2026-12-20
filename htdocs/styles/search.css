@@ -1,12 +1,13 @@
-body {background-color: #FFFFCC;}
-.tb {border-width: 0; background-color: #FFFFCC; width: 1024px;}
+body {background-color: #FFC;}
+.body_search .eb {vertical-align: top;}
+.tb {border-width: 0; background-color: #FFC; width: 1024px;}
 .sh {font-size: large;}
 .eb {border-width: 0;}
-.er {background-color: #FFFFCC;}
+.er {background-color: #FFC;}
 
-.ln0 {background-color: #FFFFFF;}
-.ln1 {background-color: #FFFFDD;}
-.ln2 {background-color: #FFDDDD;}
+.ln0 {background-color: #FFF;}
+.ln1 {background-color: #FFD;}
+.ln2 {background-color: #FDD;}
 
 .yay {border-left-style: solid; border-left-width: 4px; border-left-color: #6F6;}
 .noo {border-left-style: solid; border-left-width: 4px; border-left-color: #F66;}
@@ -14,7 +15,7 @@ body {background-color: #FFFFCC;}
 
 ul {margin: 0;}
 
-.inset {background-color: #FFFFFF; border-color: #000000; border-width: 1px; border-style: ridge; border-collapse: collapse; padding: 4px;}
+.inset {background-color: #FFF; border-color: #000; border-width: 1px; border-style: ridge; border-collapse: collapse; padding: 4px;}
 .inset tr {border-width: 1px;}
 .inset td {border-width: 1px; padding: 0 4px 0 4px;}
-.inset td {background-color: #FFFFFF; border-color: #000000; border-width: 1px; border-style: ridge; border-collapse: collapse;}
+.inset td {background-color: #FFF; border-color: #000; border-width: 1px; border-style: ridge; border-collapse: collapse;}

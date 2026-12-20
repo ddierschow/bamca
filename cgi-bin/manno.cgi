@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import mannum   # noqa: E402
-mannum.main('manno', dbedit='ma')
+import cgihook  # noqa: F401
+import mannum
+mannum.cgi_main('manno', dbedit='ma')

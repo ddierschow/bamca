@@ -1,19 +1,5 @@
 {%- extends "base.html" -%}
 
-{% macro end_of_page(comment=False) %}
-<hr>
-<center>This page is maintained by <em>Dean Dierschow</em>.<br>
-<nobr><i class="fas fa-star"></i> Dean's Recommendations</nobr>
-<span class="blue">&#x25cf;</span>
-<nobr><i class="fas fa-sync"></i> Reciprocal Link</nobr>
-{% if comment %}
-<span class="blue">&#x25cf;</span>
-<nobr><i class="far fa-comment"></i> Comment on this link</nobr>
-{% endif %}
-</center>
-{{ flags }}
-{% endmacro %}
-
 {% macro showlink(ent) %}
 <div class="link{% if ent.indented %}-indent{% endif %}">
 {% if ent.link_type %}{{ ent.bullet }}{% endif %}
@@ -39,11 +25,13 @@
 </ul></center></div>
 {% endif %}
 {% for sec in llineup.section %}
-{{ render.fmt_anchor(sec.anchor) }}
+{% if sec.anchor %}<i id="{{ sec.anchor }}"></i>
+{%- endif %}
 {% if sec.name %}<h3>{{ sec.name }}</h3><p>{% endif %}
 {% if sec.note %}{{ sec.note }}<br>{% endif %}
 {% for ran in sec.range %}
-{{ render.fmt_anchor(ran.anchor) }}
+{% if ran.anchor %}<i id="{{ ran.anchor }}"></i>
+{%- endif %}
 {% if ran.name or ran.graphics %}{{ ran.name }}<br>{% endif %}
 {% if ran.note %}{{ ran.note }}<br>{% endif %}
 {% for ent in ran.entry %}
@@ -52,7 +40,5 @@
 {% endfor %}
 {% endfor %}
 </div>
-
-{{ end_of_page() }}
 
 {%- endblock page_body -%}

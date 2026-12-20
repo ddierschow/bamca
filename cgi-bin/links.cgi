@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import tlinks   # noqa: E402
-tlinks.links('links', 'page', 'toylinks')
+import cgihook  # noqa: F401
+import tlinks
+tlinks.cgi_links('links', 'page', 'toylinks')

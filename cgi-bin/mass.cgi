@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import masses   # noqa: E402
-masses.mass('editor', dbedit='am')
+import cgihook  # noqa: F401
+import masses
+masses.cgi_mass('editor', dbedit='am')

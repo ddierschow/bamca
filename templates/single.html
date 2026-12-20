@@ -38,12 +38,12 @@
 <p>
 <h4>{{ model.vars }} Variation{% if model.vars != 1 %}s{% endif %}</h4>
 <center>
-<a href="vars.cgi?mod={{ model.id }}">Grid</a> &#x2666;
-<a href="vars.cgi?lrg=1&mod={{ model.id }}">List</a> &#x2666;
-<a href="vars.cgi?csv=1&mod={{ model.id }}">CSV</a> &#x2666;
-<a href="vars.cgi?jsn=1&mod={{ model.id }}">JSON</a> &#x2666;
-<a href="vsearch.cgi?ask=1&id={{ model.id }}">Search</a><br>
-<a href="upload.cgi?m={{ model.id }}&y={{ product_pic }}">Upload a Picture</a>
+<a href="/id/{{ model.id }}/vars/">Grid</a> &#x2666;
+<a href="/id/{{ model.id }}/vars/?lrg=1">List</a> &#x2666;
+<a href="/id/{{ model.id }}/vars/?csv=1">CSV</a> &#x2666;
+<a href="/id/{{ model.id }}/vars/?jsn=1">JSON</a> &#x2666;
+<a href="/search/var/?ask=1&id={{ model.id }}">Search</a><br>
+<a href="/upload/?m={{ model.id }}&y={{ product_pic }}">Upload a Picture</a>
 </center>
 <p>
 {% for compare in compares %}
@@ -86,7 +86,7 @@
 {%- endfor -#}
 
 {%- if show_comparison %}
-<center><a href="compare.cgi#{{ model.id }}">See <b>casting comparison</b> page</a></center><p>
+<center><a href="/compare/#{{ model.id }}">See <b>casting comparison</b> page</a></center><p>
 {%- endif %}
 
 {%- if external_links %}
@@ -117,7 +117,7 @@
 {%- if model.scale %}<th>Scale</th>{% endif %}
 {%- if model.country %}<th>Country</th>{% endif %}
 {%- if model.first_year %}<th>{% if model.casting_revised %}Revised{% else %}Introduced{% endif %}</th>{% endif %}
-{%- if mack_nums %}<th>Mack Number{{ render.plural(mack_nums) }}</th>{% endif %}
+{%- if mack_nums %}<th>Mack Number{{ mack_nums|plural }}</th>{% endif %}
 </tr>
 <tr>
 {%- if model.makes %}<td valign="top"><center>
@@ -135,7 +135,7 @@
 {%- if mack_nums %}<td valign="top"><center>{{ showix.format_brlist(mack_nums) }}</center></td>{% endif %}
 </tr>
 {% if base_names %}
-<tr><th colspan="{{ info_cols }}">Base Name{{ render.plural(base_names) }}</th></tr>
+<tr><th colspan="{{ info_cols }}">Base Name{{ base_names|plural }}</th></tr>
 <tr><td colspan="{{ info_cols }}">
 {% for base_name in base_names -%}
 {{ base_name }}<br>
@@ -143,7 +143,7 @@
 </td></tr>
 {% endif %}
 {% if prodnames %}
-<tr><th colspan="{{ info_cols }}">Product Name{{ render.plural(prodnames) }}</th></tr>
+<tr><th colspan="{{ info_cols }}">Product Name{{ prodnames|plural }}</th></tr>
 <tr><td colspan="{{ info_cols }}">
 {% for name in prodnames -%}
 {{ name }}<br>
@@ -211,14 +211,14 @@
   <h3>Variations for This Product</h3>
   <center><!-- variations {{ variations }} -->
   <table class="vartable">
-{%- for varset in variations %}
+{%- for pvars, pic, desc in variations %}
     <tr><td>
-{%- for var in varset[0] %}
-      <a href="vars.cgi?mod={{ model.id }}&var={{ var }}">{{ var }}</a>{% if not loop.last %},{% endif %}
+{%- for var in pvars %}
+      <a href="/id/{{ model.id }}/{{ var }}/">{{ var }}</a>{% if not loop.last %},{% endif %}
 {%- endfor %}
     </td></tr>
-    <tr><td><img src="../{{ varset[1] }}"></td></tr>
-    <tr><td class="varentry">{{ varset[2] }}</td></tr>
+    <tr><td><img src="/{% if pic %}{{ pic }}{% else %}pic/gfx/s_nopic.gif{% endif %}"></td></tr>
+    <tr><td class="varentry">{{ desc }}</td></tr>
 {%- endfor %}
   </table></center>
 {%- endif %}

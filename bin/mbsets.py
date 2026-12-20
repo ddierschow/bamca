@@ -77,6 +77,8 @@ def do_set(pif, setfile, set_id=None):
             llineups.append(print_table(pif, db, setfile))
         else:
             llineups.append(print_no_table(pif, db))
+    pif.ren.stat = setfile.stat
+    pif.ren.add_tail('stat')
     return pif.ren.format_template('sets.html', llineups=llineups)
 
 
@@ -156,18 +158,12 @@ def print_table(pif, db, setfile):
 def print_no_table(pif, db):
     return {
         'anchor': db['label'],
-        'header': '<h3><a href="/cgi-bin/sets.cgi?page=' + pif.form.get_str('page') +
-        '&set=%(label)s#%(label)s">%(title)s</a></h3>\n' % db}
+        'header': f'<h3><a href="/sets/{pif.form.get_str('page')}/' +
+        '?set=%(label)s#%(label)s">%(title)s</a></h3>\n' % db}
 
 
 def mod_desc(desclist):
-    if desclist:
-        ostr = '<ul>\n'
-        for desc in desclist:
-            ostr += ' <li>' + desc + '\n'
-        ostr += '</ul>\n'
-    else:
-        ostr = '&nbsp;\n'
+    ostr = useful.fmt.ul_list(desclist) if desclist else '&nbsp;\n'
     return ostr
 
 
@@ -191,8 +187,8 @@ def img(pif, prefix, model, suffix, digits=0, made=True, dirs={}):
         if suffix:
             m += suffix
         modnum.append(m)
-    ostr = pif.ren.format_image_required(modnum, alt=mod_num(prefix, model[0], suffix), made=made,
-                                         pdir=dirs.get(prefix))
+    ostr = pif.ren.img.format_required(modnum, alt=mod_num(prefix, model[0], suffix), made=made,
+                                       pdir=dirs.get(prefix))
     return '<center>' + ostr + '</center>'
 
 
@@ -203,16 +199,14 @@ def select_set(pif):
                (ent['id'][5:], ent['title'], ent['description'])
                for ent in pif.dbh.fetch_pages("id like 'sets.%' and (flags & 1)=0", order='description,title')])
     llineup = render.Listix(section=[render.Section(id='i', range=[lran])],
-                            tail=[pif.ren.format_button_link("back", "..") + " to the main index."])
-    return pif.ren.format_template('simpleulist.html', llineup=llineup)
+                            tail=[useful.fmt.button("back", "..") + " to the main index."])
+    return pif.ren.format_template('simplix.html', ullist=llineup)
 
 
-@basics.web_page
-def sets_main(pif):
-    pif.ren.print_html()
-
+@basics.cgi_page
+def cgi_sets_main(pif):
     if pif.form.has('page'):
-        setfile = SetFile(useful.relpath(config.SRC_DIR, useful.make_alnum(pif.form.get_str('page')) + '.dat'))
+        setfile = SetFile(useful.fil.relpath(config.SRC_DIR, useful.make_alnum(pif.form.get_str('page')) + '.dat'))
         return do_set(pif, setfile, pif.form.get_id('set'))
     else:
         return select_set(pif)

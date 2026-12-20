@@ -1,7 +1,5 @@
 #!/usr/local/bin/python
 
-# this might need print elimination, not sure
-
 import csv
 import json
 import os
@@ -90,8 +88,8 @@ def calc_lineup_model(pif, lsec, year, region, mod):
     mod.displayed_id = ''  # '&nbsp;'
     if not mod.pdir:
         pdir = lsec.pic_dir
-        mod.pdir = pdir = pdir if pdir else pif.ren.pic_dir
-    mod.spdir = mbdata.dirs_r.get(mod.pdir, mod.pdir)
+        mod.pdir = pdir = pdir or pif.ren.img.pic_dir
+    mod.spdir = config.ImgDir.get_short(mod.pdir, mod.pdir)
 
     if not lsec.no_firsts and str(year) == mod.man.first_year:
         mod.class_name = 'revcasting' if mod.man.casting_revised else 'newcasting'
@@ -101,26 +99,26 @@ def calc_lineup_model(pif, lsec, year, region, mod):
         mod.prod_id = mod.pack.id
         if mod.image_format:
             mod.product = mod.pack.id
-        if pif.ren.find_image_path([mod.product], pdir=mod.pdir, largest=mbdata.IMG_SIZ_GIGANTIC):
+        if pif.ren.img.find_path([mod.product], pdir=mod.pdir, largest=mbdata.ImgSiz.GIGANTIC):
             mod.is_product_picture = 1
         if mod.pack.section_id == 'playset':
-            mod.href = f"play.cgi?page={mod.pack.page_id}&id={mod.pack.id}"
+            mod.href = f"/play/{mod.pack.id}/?page={mod.pack.page_id}"
         elif mod.pack.section_id == 'carry':
-            mod.href = f"carry.cgi?page={mod.pack.page_id}&id={mod.pack.id}"
+            mod.href = f"/carry/{mod.pack.id}/?page={mod.pack.page_id}"
         else:
-            mod.href = f"packs.cgi?page={mod.pack.page_id}&id={mod.pack.id}"
+            mod.href = f"/pack/{mod.pack.id}/?page={mod.pack.page_id}"
     elif mod.pub.id:
         mod.prod_id = mod.pub.id
-        mod.product = mod.pub.id + '_01'
-        if pif.ren.find_image_path([mod.product], pdir=mod.pdir, largest=mbdata.IMG_SIZ_GIGANTIC):
+        mod.product = f'{mod.pub.id}_01'
+        if pif.ren.img.find_path([mod.product], pdir=mod.pdir, largest=mbdata.ImgSiz.GIGANTIC):
             mod.is_product_picture = 1
-        mod.href = f"pub.cgi?id={mod.pub.id}"
+        mod.href = f"/pub/{mod.pub.id}/"
     elif mod.page.id:  # series
         mod.prod_id = mod.product = mod.page.id
-        mod.href = "matrix.cgi?page=" + mod.mod_id[7:]
+        mod.href = f"/series/{mod.mod_id[7:]}/"
         if mod.sub_id:
-            mod.href += "#" + mod.sub_id
-            # mod.product += "-" + mod.sub_id
+            mod.href += f"#{mod.sub_id}"
+            # mod.product += f"-{mod.sub_id}"
     elif mod.man.id:
         # modify this if rank_id exists
         mod.prod_id = mod.man.id
@@ -128,23 +126,26 @@ def calc_lineup_model(pif, lsec, year, region, mod):
             imgfmt = (mod.image_format.replace('w', pif.form.get_strl('region'))
                       if not region.startswith('X') and int(mod.year) > 1970 else mod.image_format)
             mod.product = imgfmt % mod.number
-        if pif.ren.find_image_path([mod.product], suffix='jpg', pdir=mod.pdir, largest='m'):
+        if pif.ren.img.find_path([mod.product], suffix='jpg', pdir=mod.pdir, largest='m'):
             mod.is_product_picture = 1
         # seems to do the wrong thing with xsecs, see 2023 X.17 #11
-        mod.href = f"single.cgi?dir={mod.spdir}&pic={mod.product}&id={mod.man.id}" + (
-                   "&ref=&sec=&ran=" if mod.not_made else
-                   f"&ref={mod.vs.ref_id}&sec={mod.vs.sec_id}&ran={mod.vs.ran_id}")
-        mod.halfstar = int(bool(mod.flags & config.FLAG_LINEUP_MODEL_MULTI_VARS))
+        if mod.base_id:
+            mod.href = f"/id/{mod.man.id}/p/{mod.base_id}/"
+        else:
+            mod.href = f"/id/{mod.man.id}/?dir={mod.spdir}&pic={mod.product}" + (
+                       "&ref=&sec=&ran=" if mod.not_made else
+                       f"&ref={mod.vs.ref_id}&sec={mod.vs.sec_id}&ran={mod.vs.ran_id}")
+        mod.halfstar = int(mod.multi_vars)
 
     mod.product = mod.product.replace('.', '_')
-    mod.large_img = pif.ren.format_image_required(
+    mod.large_img = pif.ren.img.format_required(
         mod.product, suffix='jpg', pdir=mod.pdir, largest='m', also={'class': 'largepic'})
 
     if lsec.default_ids:
-        mod.shown_id = pif.dbh.default_id(mod.mod_id)
+        mod.shown_id = mod.man.default_id(mod.mod_id)
         disp_format = '%s'
     else:
-        mod.shown_id = '' if (mod.flags & config.FLAG_MODEL_NO_ID) else mod.number
+        mod.shown_id = '' if mod.no_id else mod.number
         disp_format = lsec.disp_format
     if 'ID' in disp_format:
         id_m = id_re.match(mod.prod_id)
@@ -152,17 +153,17 @@ def calc_lineup_model(pif, lsec, year, region, mod):
             mod.displayed_id = disp_format.replace('ID', f"{id_m.group('a')}-{id_m.group('n')}")
     elif disp_format and mod.shown_id:
         mod.displayed_id = disp_format % (mod.shown_id)
-    mod.upload_link = pif.ren.format_link(f"upload.cgi?d={mod.pdir.replace('pic', 'lib')}&n={mod.product}", mod.large_img)
+    mod.upload_link = useful.fmt.link("/upload/", mod.large_img,
+                                      args={'d': mod.pdir.replace('pic', 'lib'), 'n': mod.product})
     return mod
 
 
 def create_lineup(pif, mods, year, lsec, fdebug=False):
-    # useful.write_comment('CLS', year, lsec.__dict__)
+    # useful.msg.comment('CLS', year, lsec.__dict__)
     region = lsec.id
     vssec = region.replace('.', '')
     is_extra = region.startswith('X')
-    regions = [vssec] if is_extra else mbdata.get_region_tree(region) + ['']
-    mods = pif.dbh.make_line_items(mods)
+    regions = [vssec] if is_extra else mbdata.Region.tree(region) + ['']
     if is_extra:
         mods = [x for x in mods
                 if x.region == region and (not x.vs.ref_id or x.vs.sec_id == vssec)]
@@ -188,7 +189,7 @@ def create_lineup(pif, mods, year, lsec, fdebug=False):
                 mod.var.clear()
             else:
                 continue
-            # useful.write_comment('CL', lsec, year, region, mod)
+            # useful.msg.comment('CL', lsec, year, region, mod)
             modlist.append(calc_lineup_model(pif, lsec, year, region, mod))
             foundlist.append((mod.number, mod.display_order,))
 
@@ -220,16 +221,16 @@ def set_vars(rmods, curmod, regions, ref_id, fdebug=False):
 
     def debug_out(*args):
         if fdebug:
-            useful.write_message(*args)
+            useful.msg.write(*args)
 
     if fdebug:
-        useful.write_message('--------------------------------------------------------')
-        useful.write_message('SETVAR', regions, ref_id)
-        # useful.write_message('CURMOD:', useful.defang(curmod), str(curmod.__dict__))
+        useful.msg.write('--------------------------------------------------------')
+        useful.msg.write('SETVAR', regions, ref_id)
+        # useful.msg.write('CURMOD:', useful.defang(curmod), str(curmod.__dict__))
         for rmod in rmods:
             if (rmod.number == curmod.number and
                     rmod.display_order == curmod.display_order):
-                useful.write_message(
+                useful.msg.write(
                     'RMOD:', rmod.number, 'ord', rmod.display_order,
                     'vs.ref_id', rmod.vs.ref_id, 'vs.sec_id', rmod.vs.sec_id, 'var', rmod.var.var,
                     rmod.var.text_description, 'pic', rmod.var.picture_id)
@@ -272,20 +273,19 @@ def set_vars(rmods, curmod, regions, ref_id, fdebug=False):
     return curmod
 
 
-def get_man_sections(pif, year, region, section_types):
-    wheres = [f"page_id='year.{year}'"]
-    if pif.ren.diff_run or pif.ren.is_alpha or not pif.ren.is_beta:
-        wheres.append(f"not flags & {config.FLAG_SECTION_HIDDEN}")
-    secs = pif.dbh.fetch_sections(wheres)
+def get_lineup_sections(pif, year, region, section_types):
+    secs = pif.dbh.make_sec_items(pif.dbh.fetch_sections(
+        where=f"not flags & {config.Flag.SECTION_HIDDEN}"
+        if pif.ren.diff_run or not (pif.ren.is_alpha or pif.ren.is_beta) else '',
+        page_id=f'year.{year}'))
     if not secs:
         raise useful.SimpleError(
             """I'm sorry, that lineup was not found.  Please use your "BACK" button or try something else.""", status=404)
-    secs = pif.dbh.make_sec_items(secs)
 
     xsecs = [x for x in secs if x.id.startswith('X') and x.category in section_types]
     secs = [x for x in secs if not x.id.startswith('X')]
 
-    for region in mbdata.get_region_tree(region):
+    for region in mbdata.Region.tree(region):
         lsecs = [x for x in secs if x.id.startswith(region)]
         if lsecs:
             break
@@ -296,13 +296,13 @@ def get_man_sections(pif, year, region, section_types):
 
 
 def create_lineup_sections(pif, year, region, section_types, fdebug=False):
-    year = mbdata.correct_year(year)
+    year = useful.correct_year(year)
     region = mbdata.correct_region(region, year)
     if not region:
         raise useful.SimpleError(
             """I'm sorry, that lineup was not found.  Please use your "BACK" button or try something else.""", status=404)
 
-    region, mainsec, secs, xsecs = get_man_sections(pif, year, region, section_types)
+    region, mainsec, secs, xsecs = get_lineup_sections(pif, year, region, section_types)
     limits = pif.dbh.fetch_lineup_limits()
 
     # generate main section
@@ -319,15 +319,15 @@ def create_lineup_sections(pif, year, region, section_types, fdebug=False):
         if secs:
             endv = modlist[-1].number
             for sec in reversed(secs):
-                sec.id = region + '_' + str(sec.display_order)
-                sec.graphics = pif.ren.fmt_opt_img([
+                sec.id = f'{region}_{sec.display_order}'
+                sec.graphics = pif.ren.img.format_optional([
                     f"{sec.img_format[:4]}{region}s{sec.display_order:02}".lower()])
                 sec.end = endv
                 sec.mods = [x for x in modlist if x.number > sec.start and x.number <= endv]
                 endv = sec.start
         else:
-            mainsec.id = region + '_1'
-            mainsec.graphics = pif.ren.fmt_opt_img([mainsec.img_format[:4] + region + 's'])
+            mainsec.id = f'{region}_1'
+            mainsec.graphics = pif.ren.img.format_optional([f'{mainsec.img_format[:4]}{region}s'])
             mainsec.mods = modlist
 
     # generate extra sections
@@ -352,10 +352,9 @@ def render_lineup_model(pif, mod, comments, unroll=False, large=False):
     else:
         ostr += render_lineup_model_var(pif, mod, comments)
     style_id = mod.style_id
-    class_name = mod.class_name + (' bg_' + style_id if style_id else '')
+    class_name = f'{mod.class_name}{' bg_' + style_id if style_id else ''}'
     if large:
-        # ostr += '<br>' + pif.ren.format_button_link("edit", pif.dbh.get_editor_link(
-        #     'lineup_model', id=mod.lineup_model.id))
+        # ostr += '<br>' + useful.fmt.button("edit", useful.fmt.editor_link('lineup_model', id=mod.lineup_model.id))
         ostr += '<br>'.join([
             'name' + pif.form.put_text_input(f'description.{mod.id}', 64, value=mod.name),
             'style' + pif.form.put_text_input(f'style_id.{mod.id}', 4, value=mod.style_id),
@@ -381,14 +380,14 @@ def render_lineup_model_var(pif, mod, comments, show_var=None):
     elif mod.page.id:
         imglist.append(imgname)
         if mod.sub_id:
-            imglist.insert(0, imgname + f"-{mod.sub_id}")
+            imglist.insert(0, f"{imgname}-{mod.sub_id}")
     elif mod.mod_id:
         imglist.append(imgname)
         for x in mod.cvarlist:
             if not show_var or show_var in x['var_ids']:
                 varlist.extend(x['picture_ids'])
-    imgstr = pif.ren.format_image_required(imglist, prefix=mbdata.IMG_SIZ_SMALL, vars=[x for x in varlist if x],
-                                           pdir=config.IMG_DIR_MAN)
+    imgstr = pif.ren.img.format_required(imglist, prefix=mbdata.ImgSiz.SMALL, vars=[x for x in varlist if x],
+                                         pdir=config.ImgDir.MAN.top)
     mod.imgstr = imgstr
     mod.descriptions = [x['desc'] for x in mod.cvarlist if not show_var or show_var in x['var_ids']]
     mod.no_specific_image = 0
@@ -409,7 +408,7 @@ def render_lineup_model_var(pif, mod, comments, show_var=None):
 
     # mod: imgstr name number pdir product vars
     ostr = mbmods.add_man_item_table_product_link(pif, mod)
-    # mod.vars_link = pif.ren.format_link(f'vars.cgi?edt=1&mod={mod.mod_id}', pif.ren.fmt_mini('gray', 'link'))
+    # mod.vars_link = useful.fmt.link(f'/id/{mod.mod_id}/vars/?edt=1', useful.sym.link('gray'))
     return ostr
 
 
@@ -418,56 +417,51 @@ def render_lineup_year_sections(pif, mainsec, secs, xsecs, large=False, multi=Fa
     unroll = pif.form.get_bool('unroll')
     year = mainsec.year
     # region = mainsec.region
-    comments = set()
     lsec.range = []
-    img = pif.ren.fmt_img([f'{year}s'])
+    img = pif.ren.img.format([f'{year}s'])
     if img:
-        lsec.name += '<br>' + img
+        lsec.name += f'<br>{img}'
     if large:
         lsec.columns = 1
     if secs:
         for sec in secs:
             # copy more stuff here
             lran = render.Range(entry=[
-                render_lineup_model(pif, x, comments, unroll=unroll, large=large)
+                render_lineup_model(pif, x, pif.ren.foot_icons, unroll=unroll, large=large)
                 for x in sec.mods if not multi or len(x['cvarlist']) > 1],
                 name=sec.name,
                 id=sec.id,
                 note=sec.note,
-                graphics=pif.ren.fmt_opt_img([f"{sec.img_format[:5]}s{sec.display_order:02}".lower()]))
+                graphics=pif.ren.img.format_optional([f"{sec.img_format[:5]}s{sec.display_order:02}".lower()]))
             lsec.range.append(lran)
     else:
         lsec.range = [render.Range(entry=[
-            render_lineup_model(pif, x, comments, unroll=unroll, large=large)
+            render_lineup_model(pif, x, pif.ren.foot_icons, unroll=unroll, large=large)
             for x in mainsec.mods if not multi or len(x['cvarlist']) > 1],
             id=mainsec.id,
             note=mainsec.note)]
 
     def sec_name(sec):
         if not pif.is_allowed('a'):  # pragma: no cover
-            return pif.ren.fmt_hidden(sec.name, sec.is_hidden)
+            return useful.fmt.hidden(sec.name, sec.is_hidden)
         return ' '.join([
-            pif.ren.fmt_hidden(sec.name, sec.is_hidden),
-            pif.ren.format_link(pif.dbh.get_editor_link('section', page_id=sec.page_id, id=sec.id),
-                                pif.ren.fmt_edit(color='gray')),
-            pif.ren.format_link(
-                pif.dbh.get_editor_link('lineup_model', page_id=pif.page_id, region=sec.id, add=1),
-                pif.ren.fmt_mini(icon='square-plus', family='regular', color='gray'))])
+            useful.fmt.hidden(sec.name, sec.is_hidden),
+            useful.fmt.link(useful.fmt.editor_link('section', page_id=sec.page_id, id=sec.id),
+                            useful.sym.edit(color='gray')),
+            useful.fmt.link(
+                useful.fmt.editor_link('lineup_model', page_id=pif.page_id, region=sec.id, add=1),
+                useful.sym.square_plus('gray'))])
 
-    sections = [lsec] + [render.Section(range=[render.Range(
-        entry=[render_lineup_model(pif, y, comments, unroll=unroll, large=large) for y in x.mods],
-        name=sec_name(x), id='X', note=x.note)], columns=x.columns) for x in xsecs]
+    sections = [lsec] + [render.Section(
+        name=sec_name(x),  # this should be in Range but for some reason that has stopped working
+        range=[render.Range(
+            entry=[render_lineup_model(pif, y, pif.ren.foot_icons, unroll=unroll, large=large) for y in x.mods],
+            id='X', note=x.note)], columns=x.columns) for x in xsecs]
     llineup = render.Matrix(id='year', section=sections)
 
-    llineup.comments = comments
-    llineup.tail = ['', mbdata.text_comments(comments)]
     if large:
-        llineup.header = (
-            '<form action="mass.cgi" method="post">\n<input type="hidden" name="tymass" value="lineup_desc">\n' +
-            pif.create_token())
-        llineup.footer = pif.form.put_button_input() + '</form>\n'
-#    if pif.is_allowed('a'):  # pragma: no cover
-#        llineup['tail'][1] += '<br>multivars %s %s ' % (year, region) + ' '.join(multivars) + '<br>'
+        llineup.header = f'<form action="/mass/lineup_desc/" method="post">\n{pif.create_token()}\n'
+        llineup.footer = f'{pif.form.put_button_input()}</form>\n'
     return llineup
 
 
@@ -477,15 +471,15 @@ def render_lineup_year(pif, mainsec, secs, xsecs, large=False):
     year = mainsec.year
     # region = mainsec.region
     llineup = render_lineup_year_sections(pif, mainsec, secs, xsecs, large=large, multi=pif.form.get_bool('multi'))
-#    if year > mainsec.first_year:
-#       footer += pif.ren.format_button_link("previous_year", '?year=%s&region=%s' %
-#                                          (year - 1, pif.form.get_stru('region')))
-#    if year < mainsec.last_year:
-#       footer += pif.ren.format_button_link("following_year", '?year=%s&region=%s' %
-#                                          (year + 1, pif.form.get_stru('region')))
+    footer += '<div style="padding: 12px;">'
+    if year > mainsec.first_year:
+        footer += useful.fmt.button("previous_year", f"/year/{year - 1}/{pif.form.get_stru('region')}/")
+    if year < mainsec.last_year:
+        footer += useful.fmt.button("following_year", f"/year/{year + 1}/{pif.form.get_stru('region')}/")
+    footer += '</div>'
     pif.ren.set_footer(footer)
     pif.ren.bamcamark = mbdata.bamcamark(year)
-    return pif.ren.format_template('simplematrix.html', llineup=llineup.prep(),
+    return pif.ren.format_template('simplix.html', matrix=llineup.prep(),
                                    large=large, unroll=pif.form.get_bool('unroll'))
 
 
@@ -507,7 +501,7 @@ def render_lineup_checklist(pif, mainsec, secs, xsecs):
         for mod in sec.mods:
             for cvar in mod.cvarlist or [{'desc': ''}]:
                 entries.append(dict(number=mod.displayed_id, mod_id=mod.mod_id, name=mod.name,
-                                    desc=cvar['desc'], x=pif.ren.fmt_square(hollow=True)))
+                                    desc=cvar['desc'], x=useful.sym.square(hollow=True)))
 
     cols = ['x', 'number', 'mod_id', 'name', 'desc']
     titles = ['', '#', 'Model ID', 'Name', 'Description']
@@ -515,7 +509,7 @@ def render_lineup_checklist(pif, mainsec, secs, xsecs):
         colist=cols, headers=dict(zip(cols, titles)),
         range=[render.Range(entry=entries)])
     llistix = render.Listix(section=[lsection])
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 def render_lineup_csv(pif, mainsec, secs, xsecs):
@@ -578,54 +572,53 @@ def render_lineup_json(pif, mainsec, secs, xsecs):
     return json.dumps(llineup)
 
 
-def year_lineup_main(pif, listtype):
-    region = pif.form.get_stru('region')
-    year = pif.form.get_str('year')
+def year_lineup_main(pif, listtype, year, region):
+    pif.ren.add_tail('icons')
     section_types = pif.form.get_list('lty')
 
     if not section_types or section_types == ['all']:
         section_types = dict(mbdata.lineup_types).keys()
 
     pif.ren.hierarchy_append(
-        f'/cgi-bin/lineup.cgi?year={year}&region={region}&lty=all',
-        str(year) + ' ' + mbdata.regions.get(region, ''))
+        f'/year/{year}/{region}/?lty=all',
+        f'{year} {mbdata.Region.get(region, "")}')
     pif.ren.set_button_comment(pif, keys={'yr': 'year', 'rg': 'region'})
 
     mainsec, secs, xsecs = create_lineup_sections(pif, year, region, section_types, fdebug=pif.form.get_bool('verbose'))
 
     # now that we have our sections calculated, format them.
-    if listtype == mbdata.ListType.CSV:
+    if listtype == mbdata.ListType.CSV.value:
         return render_lineup_csv(pif, mainsec, secs, xsecs)
-    elif listtype == mbdata.ListType.JSON:
+    elif listtype == mbdata.ListType.JSON.value:
         return render_lineup_json(pif, mainsec, secs, xsecs)
-    elif listtype == mbdata.ListType.TEXT:
+    elif listtype == mbdata.ListType.TEXT.value:
         return render_lineup_text(pif, mainsec, secs, xsecs)
-    elif listtype == mbdata.ListType.CHECKLIST:
+    elif listtype == mbdata.ListType.CHECKLIST.value:
         return render_lineup_checklist(pif, mainsec, secs, xsecs)
     # normal and/or large
     return render_lineup_year(pif, mainsec, secs, xsecs,
-                              large=(listtype == mbdata.ListType.LARGE))
+                              large=(listtype == mbdata.ListType.LARGE.value))
 
 
 # --------- prodpics --------------------------------
 
 
 def run_product_pics(pif, region):
-    syear = 'year.' + pif.form.get_str('syear', '0000')
-    eyear = 'year.' + pif.form.get_str('eyear', '9999')
+    syear = f"year.{pif.form.get_str('syear', '0000')}"
+    eyear = f"year.{pif.form.get_str('eyear', '9999')}"
     pages = [x for x in pif.dbh.fetch_page_years() if x['page_info.id'] >= syear and x['page_info.id'] <= eyear]
     pages = {x['page_info.id']: x for x in pages}
     gather_rank_pages(pif, pages, region)
-    region_list = mbdata.get_region_tree(region)
+    region_list = mbdata.Region.tree(region)
 
     llineup = render.Matrix(id=pif.page_id)
     lsec = render.Section(columns=1, id='lineup')
     # hdr = ""
 
     for page in sorted(pages.keys()):
-        lmodlist = pif.dbh.fetch_simple_lineup_models(page[5:], region)
-        lmodlist = [x for x in lmodlist if x['lineup_model.region'][0] in region_list]
-        lmoddict = {x['lineup_model.number']: x for x in lmodlist}
+        lmodlist = pif.dbh.make_line_items(pif.dbh.fetch_simple_lineup_models(page[5:], region))
+        lmodlist = [x for x in lmodlist if x.region[0] in region_list]
+        lmoddict = {x.number: x for x in lmodlist}
         min_num = 1
         max_num = pages[page]['max_lineup_number']
         if pif.form.get_str('num'):
@@ -639,32 +632,34 @@ def run_product_pics(pif, region):
         lran.entry.append(ent)
         for mnum in range(min_num, max_num + 1):
             ifmt, pdir = get_product_image(pages[page], mnum)  # this isnt working - no section
-            spdir = mbdata.dirs_r.get(pdir, pdir)
+            spdir = config.ImgDir.get_short(pdir, pdir)
             lmod = lmoddict.get(mnum, {})
-            lmod_id = lmod.get('lineup_model.mod_id', '')
+            if not lmod:
+                continue
+            lmod_id = lmod.mod_id
             lpic_id = pic_id = ''
             lreg = pif.form.get_stru('region')
             if pic_id:
                 lpic_id = pic_id = pic_id.replace('W', lreg).replace('w', lreg.lower())
-                product_image_path, product_image_file = pif.ren.find_image_file(
+                product_image_path, product_image_file = pif.ren.img.find_file(
                     pic_id, suffix='jpg', pdir=pdir, largest='l')
             elif ifmt:
                 lpic_id = ifmt.replace('w', lreg.lower()) % mnum
-                product_image_path, product_image_file = pif.ren.find_image_file(
+                product_image_path, product_image_file = pif.ren.img.find_file(
                     [lpic_id], suffix='jpg', pdir=pdir, largest='l')
             else:
                 lpic_id = ''
                 product_image_path, product_image_file = '', ''
                 pic_id = None
-            if not lmod or lmod.get('lineup_model.flags', 0) & config.FLAG_MODEL_NOT_MADE:
+            if not lmod or lmod.not_made:
                 pic_id = None
-            halfstar = lmod and lmod.get('lineup_model.flags', 0) & config.FLAG_LINEUP_MODEL_MULTI_VARS
-            lnk = f"single.cgi?dir={spdir}&pic={lpic_id}&ref={page}&sub=&id={lmod_id}"
+            halfstar = lmod and lmod.multi_vars
+            lnk = f"/id/{lmod_id}/?dir={spdir}&pic={lpic_id}&ref={page}&sub=&id="
             istar = '&nbsp;' if not lmod else imglib.format_image_star(
                 pif, product_image_path, product_image_file, pic_id, halfstar)
-            title = f"{mnum}: {lmod.get('lineup_model.name', '')}"
+            title = f"{mnum}: {lmod.name}"
             ent = render.Entry(
-                text=pif.ren.format_link(lnk, istar, also={'title': title}),
+                text=useful.fmt.link(lnk, istar, also={'title': title}),
                 display_id=str(int(mnum % 10 == 0 or page[-1] == '0'))
                 # style='bl' if not mnum % 10 or page[-1] == '0' else 'yl' if mnum % 10 == 5 or page[-1] == '5' el 'wt'
             )
@@ -677,8 +672,8 @@ def run_product_pics(pif, region):
 
 def gather_rank_pages(pif, pages, region):
     # all this is to grab pic_dir and img_format from section.  that's it.
-    region_list = mbdata.get_region_tree(region)
-    sections = [pif.dbh.make_sec_item(x) for x in pif.dbh.fetch_sections(where="page_id like 'year.%'")
+    region_list = mbdata.Region.tree(region)
+    sections = [pif.dbh.make_sec_item(x) for x in pif.dbh.fetch_sections_for_page_like('year.%')
                 if x['id'][0] in region_list]
     sections.sort(key=lambda x: x.start, reverse=True)
     for rg in region_list:
@@ -696,19 +691,19 @@ def get_product_image(page, mnum):
     if page:
         if page['section']:
             section = page['section'][0]
-            # useful.write_comment('get_product_image section', section['page_id'], section['id'])
+            # useful.msg.comment('get_product_image section', section['page_id'], section['id'])
             return section.link_format, page['page_info.pic_dir']
-        # useful.write_comment('get_product_image no section')
+        # useful.msg.comment('get_product_image no section')
     # else:
-        # useful.write_comment('get_product_image no page')
+        # useful.msg.comment('get_product_image no page')
     return 'xxx%02d', 'unknown'
 
 
 def product_pic_lineup_main(pif):
     pif.ren.styles.append('prodpic')
-    pif.ren.title = mbdata.regions.get(pif.form.get_str('region'), 'Matchbox') + ' Lineup'
+    pif.ren.title = f"{mbdata.Region.get(pif.form.get_str('region'), 'Matchbox')} Lineup"
     llineup = run_product_pics(pif, pif.form.get_str('region').upper())
-    return pif.ren.format_template('simplematrix.html', llineup=llineup.prep())
+    return pif.ren.format_template('simplix.html', matrix=llineup.prep())
 
 
 # --------- by ranks --------------------------------
@@ -716,12 +711,11 @@ def product_pic_lineup_main(pif):
 
 def generate_rank_lineup(pif, rank, region, syear, eyear):
     # verbose = pif.ren.verbose
-    regionlist = mbdata.get_region_tree(region) + ['']
-    lmodlist = pif.dbh.fetch_lineup_models_by_rank(rank, syear, eyear)
-    lmodlist.sort(key=lambda x: x['lineup_model.year'])
+    regionlist = mbdata.Region.tree(region) + ['']
+    lmodlist = pif.dbh.make_line_items(pif.dbh.fetch_lineup_models_by_rank(rank, syear, eyear))
+    lmodlist.sort(key=lambda x: x.year)
     years = dict()
     for mod in lmodlist:
-        mod = pif.dbh.make_line_item(mod)
         year = int(mod.year)
         if mod.region in regionlist:
             years.setdefault(year, list())
@@ -733,7 +727,7 @@ def generate_rank_lineup(pif, rank, region, syear, eyear):
 
 def run_ranks(pif, mnum, region, syear, eyear):
     if not mnum:
-        raise useful.SimpleError('Lineup number must be a number from 1 to 120.  Please back up and try again.', status=406)
+        raise useful.SimpleError('Lineup number must be a number from 1 to 125.  Please back up and try again.', status=406)
     pif.ren.comment('lineup.run_ranks', mnum, region, syear, eyear)
 
     pages = {x['page_info.id']: x for x in pif.dbh.fetch_page_years()}
@@ -745,7 +739,6 @@ def run_ranks(pif, mnum, region, syear, eyear):
     sect = pif.dbh.make_sec_item(dict(columns=5, flags=0, id='lineup'))
     lsec = render.Section(columns=5, id='lineup')
     # hdr = f"Number {mnum}"
-    comments = set()
 
     lran = render.Range(id='range')
     for mod in lmodlist:
@@ -757,9 +750,9 @@ def run_ranks(pif, mnum, region, syear, eyear):
             mod.anchor = f'{mod.number}'
             mod = calc_lineup_model(pif, sect, mod.year, region, mod)
             mod.displayed_id = str(mod.year)
-            ent = render_lineup_model(pif, mod, comments)
+            ent = render_lineup_model(pif, mod, pif.ren.foot_icons)
             if mod.year == mod.man.first_year:
-                ent.class_name = 'newcasting'
+                ent.class_name += ' newcasting'
             lran.entry.append(ent)
         else:
             lran.entry.append(render.Entry())
@@ -767,26 +760,25 @@ def run_ranks(pif, mnum, region, syear, eyear):
 
     llineup.section.append(lsec)
     pif.ren.set_button_comment(pif, keys={'yr': 'year', 'rg': 'region'})
-    llineup.tail = ['', '<br>'.join([mbdata.comment_designation[comment] for comment in comments])]
     return llineup
 
 
 def rank_lineup_main(pif):
     pif.ren.hierarchy_append(
-        '/cgi-bin/lineup.cgi?n=1&num=%s&region=%s&syear=%s&eyear=%s&lty=all' % (
+        '/year/rank/%s/?n=1&region=%s&syear=%s&eyear=%s&lty=all' % (
             pif.form.get_str('num'), pif.form.get_str('region'), pif.form.get_str('syear'), pif.form.get_str('eyear')),
-        "%s #%d" % (mbdata.regions.get(pif.form.get_str('region'), ''), pif.form.get_int('num')))
-    pif.ren.title = 'Matchbox Number %d' % pif.form.get_int('num')
+        f"{mbdata.Region.get(pif.form.get_str('region'), '')} #{pif.form.get_int('num')}")
+    pif.ren.title = f'Matchbox Number {pif.form.get_int('num')}'
     llineup = run_ranks(pif, pif.form.get_int('num'), pif.form.get_str('region', 'U').upper(),
                         pif.form.get_str('syear', '1953'), pif.form.get_str('eyear', '2024'))
-    return pif.ren.format_template('simplematrix.html', llineup=llineup.prep(),
+    return pif.ren.format_template('simplix.html', matrix=llineup.prep(),
                                    large=False, unroll=pif.form.get_bool('unroll'))
 
 
 # --------- select lineup ---------------------------
 
 def select_lineup(pif, region, year):
-    ypc = 15
+    ypc = 20
     lran = render.Range()
     lsec = render.Section(range=[lran])
     llineup = render.Matrix(section=[lsec], header='<form>\n', footer='</form>')
@@ -798,50 +790,27 @@ def select_lineup(pif, region, year):
     lran.entry.append(
         render.Entry(
             text=pif.form.put_radio(
-                'region', [(x, mbdata.regions[x]) for x in mbdata.regionlist[1:]], checked=region, sep='<br>\n') +
+                'region', [(x, mbdata.Region[x].value)
+                           for x in mbdata.Region.regionlist()[1:]], checked=region, sep='<br>\n') +
             '<p>List type: ' + pif.form.put_select('listtype', [
                 ("", "Normal"), ("txt", "Text"), ("ckl", "Checklist"), ("csv", "CSV"), ("jsn", "JSON"),
                 ("lrg", "Large"), ("myr", "Multi-Year")])))
     lran.entry.append(render.Entry(
         text=pif.form.put_checkbox(
             'lty', mbdata.lineup_types, checked=[x[0] for x in mbdata.lineup_types], sep='<br>\n') +
-        '<p>' + pif.form.put_button_input()))
+        f'<p>{pif.form.put_button_input()}'))
     lsec.columns = len(lran.entry)
-    return pif.ren.format_template('simplematrix.html', llineup=llineup.prep())
-
-
-def show_all_lineups(pif):
-    grid = {'': {
-        'X.01': 'pkg', 'X.02': 'cat', 'X.03': 'ads',
-        'X.11': 'series', 'X.14': 'coll', 'X.15': 'mvp', 'X.17': 'promo', 'X.19': 'convoy',
-        'X.21': 'early', 'X.22': 'major', 'X.23': 'ks', 'X.24': 'rwr', 'X.25': 'srigs', 'X.31': 'moy',
-        'X.41': 'acc', 'X.42': 'sb', 'X.51': 'bui', 'X.52': 'ps', 'X.53': 'cc',
-        'X.61': 'gs', 'X.62': '2p', 'X.65': '5p', 'X.66': 'l5p', 'X.67': 't5p', 'X.68': '9/10',
-        'X.71': 'rwy', 'X.72': 'gm/pz', 'X.73': 'books',
-    }}
-    cols = set([' year'])
-    for sec in pif.dbh.fetch_sections_by_page_type('lineup'):
-        year = sec['page_id'][5:]
-        sec_id = sec['id']
-        if not sec_id.startswith('X'):
-            sec_id = sec_id[0]
-        grid.setdefault(year, {' year': year})
-        grid[year][sec_id] = pif.ren.fmt_hidden('X', sec['flags'] & config.FLAG_SECTION_HIDDEN)
-        cols.add(sec_id)
-
-    llineup = render.Listix(section=[
-        render.Section(range=[render.Range(entry=[y for x, y in sorted(grid.items())])], colist=sorted(cols))])
-    return pif.ren.format_template('simplelistix.html', llineup=llineup.prep())
+    return pif.ren.format_template('simplix.html', matrix=llineup.prep())
 
 
 # --------- multiyear lineup ------------------------
 
 
 def run_multi_file(pif, year, region, nyears):
-    year = mbdata.correct_year(year)
+    year = useful.correct_year(year)
     nyears = 5
     # as yet not rewritten
-    pages = pif.dbh.fetch_pages('id in (' + ','.join(["'year.%d'" % x for x in range(year, year + nyears)]) + ')')
+    pages = pif.dbh.fetch_pages('id in (' + ','.join([f"'year.{x}'" for x in range(year, year + nyears)]) + ')')
 
     # modlistlist = []
     max_mods = 0
@@ -850,7 +819,7 @@ def run_multi_file(pif, year, region, nyears):
     for page in pages:
         yregion = mbdata.correct_region(region, y)
         page['year'] = str(y)
-        reg, mainsec, _, _ = get_man_sections(pif, y, yregion, ['man'])
+        reg, mainsec, _, _ = get_lineup_sections(pif, y, yregion, ['man'])
         page['region'] = reg
         page['sec'] = mainsec
         page['img_format'] = mainsec.img_format
@@ -863,7 +832,6 @@ def run_multi_file(pif, year, region, nyears):
     mainsec = pages[0]['sec']
     lsec = render.Section(columns=nyears, id='lineup')
     # hdr = lsec['name']
-    comments = set()
 
     lran = render.Range(id='range')
     pif.ren.comment("run_file: range", lran)
@@ -883,142 +851,68 @@ def run_multi_file(pif, year, region, nyears):
                 if mod.man.id and year + iyr == int(mod.man.first_year):
                     mod.class_name = 'newcasting'
                 mod.displayed_id += f' ({year + iyr})'
-                lran.entry.append(render_lineup_model(pif, mod, comments))
+                lran.entry.append(render_lineup_model(pif, mod, pif.ren.foot_icons))
             else:
                 lran.entry.append(render.Entry())
     lsec.range.append(lran)
 
     llineup.section.append(lsec)
     pif.ren.set_button_comment(pif, keys={'yr': 'year', 'rg': 'region'})
-    llineup.tail = ['', '<br>'.join([mbdata.comment_designation[comment] for comment in comments])]
     return llineup
 
 
 def render_multiyear(pif, nyears=5):
     region = pif.form.get_stru('region')
     year = pif.form.get_str('year')
-    pif.ren.hierarchy_append(
-        '/cgi-bin/lineup.cgi?year=%s&region=%s&lty=all' % (year, region),
-        "%s %s" % (year, mbdata.regions.get(region)))
-    pif.ren.title = 'Matchbox %s-%s' % (year, int(year) + nyears - 1)
+    pif.ren.hierarchy_append(f'/year/{year}/{region}/?lty=all', f"{year} {mbdata.Region.get(region)}")
+    pif.ren.title = f'Matchbox {year}-{int(year) + nyears - 1}'
     llineup = run_multi_file(pif, year, region, nyears)
-    return pif.ren.format_template('simplematrix.html', llineup=llineup.prep(), large=False,
+    return pif.ren.format_template('simplix.html', matrix=llineup.prep(), large=False,
                                    unroll=pif.form.get_bool('unroll'))
 
 
 # --------- remember the main -----------------------
 
 
-@basics.web_page
-def main(pif):
+@basics.cgi_page
+def cgi_main(pif):
+    return main(pif, year=pif.form.get_str('year'), region=pif.form.get_str('region'))
+
+
+def main(pif, year='', region=''):
     listtype = pif.form.get_str('listtype')
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
-    pif.ren.hierarchy_append('/cgi-bin/lineup.cgi', 'Annual Lineup')
+    pif.ren.hierarchy_append('/database/', 'Database')
+    pif.ren.hierarchy_append('/year/', 'Annual Lineup')
 
-    if pif.form.get_str('year') and not pif.form.get_str('year').isdigit():
+    if year and not year.isdigit():
         raise useful.SimpleError('Year is incorrect.  It must be a number.', status=406)
-    if pif.form.get_str('region') and pif.form.get_str('region') not in mbdata.regions:
+    if region and not mbdata.Region.has(region):
         raise useful.SimpleError('Region not recognized.', status=406)
 
     if pif.form.has('prodpic'):
-        pif.ren.print_html()
         return product_pic_lineup_main(pif)
     elif pif.form.get_int('byrank'):
-        pif.ren.print_html(mbdata.get_mime_type(listtype))
+        pif.ren.set_content_type(mbdata.ListType.get_mime_type(listtype))
         return rank_lineup_main(pif)
-    elif pif.form.get_str('region') and pif.form.get_str('year'):
-        if listtype == mbdata.ListType.CSV:
-            pif.ren.filename = 'mb%s.csv' % pif.form.get_str('year')
-        pif.ren.print_html(mbdata.get_mime_type(listtype))
-        if listtype == mbdata.ListType.MULTIYEAR:
+    elif year:
+        if listtype == mbdata.ListType.CSV.value:
+            pif.ren.filename = f'mb{year}.csv'
+        pif.ren.set_content_type(mbdata.ListType.get_mime_type(listtype))
+        if listtype == mbdata.ListType.MULTIYEAR.value:
             return render_multiyear(pif)
-        return year_lineup_main(pif, listtype)
-    pif.ren.print_html()
-    pif.ren.title = str(pif.form.get_str('year', 'Matchbox')) + ' Lineup'
-    if pif.form.get_str('listtype') == 'lrg':
-        return show_all_lineups(pif)
-    return select_lineup(pif, pif.form.get_str('region', 'U').upper(), pif.form.get_str('year', '0'))
+        return year_lineup_main(pif, listtype, year, region or 'U')
+    pif.ren.title = 'Select Lineup'
+    return select_lineup(pif, region.upper() or 'U', year or '0')
 
 
 # --------- command line stuff ----------------------
 
 
-# def picture_count(pif, region, year):
-#     # nonfunctional as yet
-#     pr_count = im_count = 0
-#     return 0, 0
-#     year = mbdata.correct_year(year)
-#     region = mbdata.correct_region(region, year)
-#     # llineup = {'id': region, 'section': [], 'name': '', 'tail': []}
-#
-#     region, lsec, secs, xsecs = get_man_sections(pif, year, region, dict(mbdata.lineup_types).keys())
-#     if not region:
-#         return 0, 0
-#
-#     modlist = list(generate_man_lineup(pif, year, region))
-#
-#     endv = len(modlist)
-#     for sec in reversed(secs):
-#         sec['end'] = endv
-#         endv = sec['start']
-#
-#     lsec['id'] = region
-#     lsec['range'] = []
-#
-#     if secs:
-#         for lran in secs:
-#             lran.update({
-#                 'id': region + '_' + str(lran['display_order']),
-#                 'entry': [],
-#                 'graphics': pif.ren.fmt_opt_img(
-#                     [(lran['img_format'][:2] + region + 's%02d' % lran['display_order']).lower()])
-#             })
-#             count = count_section(pif, lsec, lran, modlist[lran['start']:lran['end']], region, year)
-#             pr_count += count[0]
-#             im_count += count[1]
-#     else:
-#         lran = copy.deepcopy(lsec)
-#         lran.update({'id': region + '_1', 'name': '', 'entry': [], 'note': '', 'graphics': '&nbsp;'})
-#         count = count_section(pif, lsec, lran, modlist, region, year)
-#         pr_count += count[0]
-#         im_count += count[1]
-#
-#     # ==================================
-#
-#     # xsecs = get_extra_sections(pif, year)
-#     create_extra_lineup(pif, year, xsecs, verbose=pif.ren.verbose)
-#
-#     for lran in xsecs:
-#         lran.update({
-#             'id': 'X_' + str(lran['display_order']),
-#             'entry': [],
-#             'graphics': pif.ren.fmt_opt_img([(lran['img_format'][:2] + region +
-#                 's%02d' % lran['display_order']).lower()])
-#         })
-#         count = count_section(pif, lsec, lran, lran['mods'], 'X', year)
-#         pr_count += count[0]
-#         im_count += count[1]
-#     return pr_count, im_count
-#
-#
-# def count_section(pif, lsec, lran, mods, region, year):
-#     im_count = pr_count = 0
-#     for mod in mods:
-#         mod.image_format = lran['img_format']
-#         pdir = pif.ren.pic_dir
-#         if lran.get('pic_dir'):
-#             pdir = lran['pic_dir']
-#         mod.pdir = pdir
-#         pr_count += 1
-#         im_count += count_lineup_model(pif, mod)
-#     return pr_count, im_count
-
-
 def yearlist(pif):
     for year in range(1953, 2018):
         rl = set()
-        for reg in mbdata.regionlist[1:]:
+        for reg in mbdata.Region.regionlist()[1:]:
             rl.add(mbdata.correct_region(reg, year))
         print(year, rl)
 
@@ -1060,10 +954,6 @@ def clone_lineup(pif, year, old_region, new_region=''):
         print(mod)
 
 
-# def count_lineup(pif, year, region):
-    # print(picture_count(pif, region, year))
-
-
 def rank_lineup(pif, number, region, syear, eyear):
     llineup = run_ranks(pif, number, region.upper(), syear, eyear)
     print(render_lineup_text(pif, llineup['section'][0], llineup['section'][1:], []))
@@ -1071,39 +961,22 @@ def rank_lineup(pif, number, region, syear, eyear):
 
 def list_lineups(pif):
     section_types = ['man']  # dict(mbdata.lineup_types).keys()
-    ctypes = sorted(mbdata.comment_name.keys())
-    regionlist = [x for x in mbdata.regionlist if x != 'W']
+    regionlist = [x for x in mbdata.Region.regionlist() if x != 'W']
     limits = pif.dbh.fetch_lineup_limits()
     first_year = int(limits['min(year)'])
     last_year = int(limits['max(year)'])
-    comments = set()
     for year in range(first_year, last_year + 1):
         regions = sorted(set([mbdata.correct_region(x, year) for x in regionlist]))
         if not regions:
             regions = ['R', 'U']
         for region in regions:
             mainsec, secs, xsecs = create_lineup_sections(pif, year, region, section_types)
-            llineup = render_lineup_year_sections(pif, mainsec, secs, xsecs)
-            comments |= llineup['comments']
-            print(year, region, ':', ' '.join([x if x in llineup['comments'] else ' ' for x in ctypes]))
+            render_lineup_year_sections(pif, mainsec, secs, xsecs)
     print()
-    for comment in sorted(comments):
-        print(comment, mbdata.comment_name[comment])
-
-
-# input file has new models in form:
-# 1|MB1002|Heavy Railer|red/yellow
-# lineup_number | mod_id | mod_name | var_description
-
-# currently can't handle multiple variations of a particular number
-
-# hardcoded values:
-regions = ['U', 'R']
-picdir = 'pic/prod/mworld'
 
 
 def generate_promos(pif, year):
-    lineup_page_id = 'year.' + year
+    lineup_page_id = f'year.{year}'
     vars = pif.dbh.fetch_variations_by_date(year, wildcard=True)
     for var in vars:
         if set(['TF', 'PR']) & set(var['variation.category'].split(' ')):
@@ -1199,7 +1072,7 @@ def generate_lineup(pif, ref_id):
 
 
 def show_sections(pif):
-    secs = pif.dbh.depref('section', pif.dbh.fetch('section', where='page_id like "year.%" and id like "X.%"'))
+    secs = pif.dbh.depref('section', pif.dbh.fetch_sections(where='page_id like "year.%" and id like "X.%"'))
     sec_ids = set()
     pages = {}
     for sec in secs:
@@ -1230,26 +1103,26 @@ def lineup_pics(pif, *args):
         lim = pif.dbh.fetch_lineup_limits()
         years = range(int(lim['min(year)']), int(lim['max(year)']) + 1)
     if not regions:
-        regions = mbdata.regionlist
+        regions = mbdata.Region.regionlist()
     for yr in years:
         pdir = pic_dirs[f'year.{yr}']
         found = {}
-        lml = pif.dbh.fetch_simple_lineup_models(year=yr)
+        lml = pif.dbh.make_line_items(pif.dbh.fetch_simple_lineup_models(year=yr))
         for lm in lml:
-            reg = lm['lineup_model.region']
+            reg = lm.region
             if reg in regions:
                 found.setdefault(reg, list())
-                fn = pdir + '/m_' + lm['lineup_model.base_id'].replace('W', reg).lower() + '.jpg'
-                if (lm['lineup_model.flags'] & config.FLAG_MODEL_NOT_MADE or os.path.exists(fn)) and not missing:
-                    found[reg].append(lm['lineup_model.number'])
-                elif not (lm['lineup_model.flags'] & config.FLAG_MODEL_NOT_MADE or os.path.exists(fn)) and missing:
-                    found[reg].append(lm['lineup_model.number'])
+                fn = f"{pdir}/m_{lm.base_id.replace('W', reg).lower()}.jpg"
+                if (lm.not_made or os.path.exists(fn)) and not missing:
+                    found[reg].append(lm.number)
+                elif not (lm.not_made or os.path.exists(fn)) and missing:
+                    found[reg].append(lm.number)
         for reg in sorted(found):
             print(yr, reg, ' '.join(useful.collapse_number_list(found[reg])))
 
 
 def detect_lineup(pif, year):
-    for vs in pif.dbh.fetch_variation_selects(ref_id='year.' + year):
+    for vs in pif.dbh.fetch_variation_selects(ref_id=f'year.{year}'):
         # 1|MB1227  |1|2020 Honda E
         casting = pif.dbh.fetch_casting(vs['mod_id'])
         casting = pif.dbh.make_man_item(casting)
@@ -1274,7 +1147,8 @@ def import_series(pif, matrix_page, matrix_section, year, lineup_section):
             'subname': '',
         }
         print(values)
-        if not pif.dbh.fetch_lineup_model(where=f'year={year} and number="{mm["range_id"]}" and region="{lineup_section}"'):
+        if not pif.dbh.fetch_lineup_model(
+                where={'year': year, 'number': f'"{mm["range_id"]}"', 'region': f'"{lineup_section}"'}):
             print(pif.dbh.insert_lineup_model(values))
         else:
             print('already')
@@ -1291,14 +1165,12 @@ def set_base_id(pif, year=None):
     for lm in pif.dbh.depref('lineup_model', pif.dbh.fetch_lineup_models_bare(year=year)):
         yr = str(lm['year'])
         rg = lm['region'].replace('.', '')
-        nm = f"{lm['number']:02}"
-        if lm['region'].startswith('X'):
-            bid = f"{yr}{rg}{nm}".lower()
-        else:
-            bid = secs[f"{yr}{rg}"] % lm['number']
+        bid = f"{yr}{rg}{lm['number']:02}".lower() if lm['region'].startswith('X') else secs[f"{yr}{rg}"] % lm['number']
         if lm['base_id'] != bid:
+            print(f"# {bid} {lm['base_id']}")
             print(f"update lineup_model set base_id='{bid}' where id={lm['id']};")
-            pif.dbh.update_lineup_model(f"id={lm['id']}", {'base_id': bid})
+            lm['base_id'] = bid
+            pif.dbh.update_lineup_model(f"id={lm['id']}", lm)
 
 
 def display_order_insert(pif, year, region, insert_value):
@@ -1311,7 +1183,6 @@ def display_order_insert(pif, year, region, insert_value):
 cmds = [
     ('s', year_lineup, "show: year region [number]"),
     ('c', clone_lineup, "clone: year old_region new_region"),
-    # ('p', count_lineup, "count: year region"),
     ('r', rank_lineup, "ranks: number region syear eyear"),
     ('l', list_lineups, "list lineups"),
     ('g', generate_lineup, "generate lineup"),
@@ -1326,7 +1197,7 @@ cmds = [
 ]
 
 
-# ---- ---------------------------------------
+# --------- -----------------------------------------
 
 
 if __name__ == '__main__':  # pragma: no cover

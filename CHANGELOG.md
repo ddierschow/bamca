@@ -1,3 +1,10 @@
+### 8.0.0  - TBD
+
+- Implement Apache rewrite rules for urls
+- Break up the Presentation class
+- Add the key/value and random pictures tables
+- Add a lot of enums
+
 ### 7.8.15  - 2026-07-25
 
 - Remove the entire variation file importer and rewrite the editor substantially

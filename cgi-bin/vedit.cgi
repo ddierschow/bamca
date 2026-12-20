@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import vredit   # noqa: E402
-vredit.handle_form('editor', dbedit='am')
+import cgihook  # noqa: F401
+import vredit
+vredit.cgi_handle_form('editor', dbedit='am')

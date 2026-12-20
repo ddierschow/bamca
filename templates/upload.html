@@ -1,4 +1,5 @@
 {%- extends "base.html" -%}
+{%- from "showix.html" import format_button_input, format_button_reset -%}
 
 {%- block page_body -%}
 
@@ -17,49 +18,49 @@
 </ul><hr>
 {%- endif %}
 
-<form action="upload.cgi" enctype="multipart/form-data" method="post" name="upload">
+<form action="/upload/" enctype="multipart/form-data" method="post" name="upload">
 {{ page.token }}
 {%- if form.y %}<input type="hidden" name="y" value="{{ form.y }}">{% endif %}
 <table class="tb">
 
 {%- if form.mod_id %}
  <tr>
-  <td class="eb_0 eb">Model</td>
+  <td class="eb_2 eb">Model</td>
   <td class="eb_1 eb">{{ form.mod_id }}
    <input name="m" type="hidden" value="{{ form.mod_id }}">
   </td>
  </tr>
  <tr>
-  <td class="eb_0 eb">Variation</td>
+  <td class="eb_2 eb">Variation</td>
   <td class="eb_1 eb"><input name="v" type="text" size="8" maxlength="64" value="{{ form.var_id }}"></td>
 {%- endif %}
  </tr>
 {%- if not restrict %}
  <tr>
-  <td class="eb_0 eb">Suffix</td>
+  <td class="eb_2 eb">Suffix</td>
   <td class="eb_1 eb"><input name="suff" type="text" size="12" maxlength="12" value="{{ form.suffix }}"></td>
  </tr>
  <tr>
-  <td class="eb_0 eb">Directory</td>
+  <td class="eb_2 eb">Directory</td>
   <td class="eb_1 eb"><input name="d" type="text" size="24" maxlength="64" value="{{ form.tdir }}"></td>
  </tr>
  <tr>
-  <td class="eb_0 eb">CC</td>
+  <td class="eb_2 eb">CC</td>
   <td class="eb_1 eb"><input name="cc" type="text" size="24" maxlength="64" value="{{ form.cc }}"> (optional)</td>
  </tr>
  <tr>
-  <td class="eb_0 eb">Rename file to</td>
+  <td class="eb_2 eb">Rename file to</td>
   <td class="eb_1 eb"><input name="n" type="text" size="24" maxlength="64" value="{{ form.nfn }}">
  (optional)</td>
  </tr>
  <tr>
-  <td class="eb_0 eb">&nbsp;</td>
-  <td class="eb_0 eb">Choose one of the following:</td>
+  <td class="eb_2 eb">&nbsp;</td>
+  <td class="eb_2 eb">Choose one of the following:</td>
  </tr>
 {%- endif %}
 {%- if form.mass %}
  <tr>
-  <td class="eb_0 eb">File to Upload</td>
+  <td class="eb_2 eb">File to Upload</td>
   <td class="eb_1 eb"><input type="file" name="fi" size="40">
    <input type="hidden" value="1" name="mass">
    <textarea name="ul" cols="80" rows="20" wrap="off"></textarea>
@@ -67,59 +68,59 @@
  </tr>
 {%- else %}
  <tr>
-  <td class="eb_0 eb">File to Upload</td>
+  <td class="eb_2 eb">File to Upload</td>
   <td class="eb_1 eb"><input type="file" name="fi" size="40"></td>
  </tr>
 {%- endif %}
 {%- if not restrict and not form.mass %}
  <tr>
-  <td class="eb_0 eb">URL to grab</td>
+  <td class="eb_2 eb">URL to grab</td>
   <td class="eb_1 eb"><input name="u" type="text" size="80" maxlength="999" value="" id="urlgrab">
    <div class="textbutton" onclick="paste_from_clippy('urlgrab'); return false;">PASTE</div>
   </td>
  </tr>
  <tr>
-  <td class="eb_0 eb">URL to scrape</td>
+  <td class="eb_2 eb">URL to scrape</td>
   <td class="eb_1 eb"><input name="s" type="text" size="80" maxlength="120" value=""></td>
  </tr>
 {%- endif %}
  <tr>
-  <td class="eb_0 eb">Comment</td>
+  <td class="eb_2 eb">Comment</td>
   <td class="eb_1 eb"><input name="c" type="text" size="80" maxlength="80" value=""></td>
  </tr>
 {%- if restrict -%}
  <tr>
-  <td class="eb_0 eb">Photo Credit</td>
+  <td class="eb_2 eb">Photo Credit</td>
   <td class="eb_1 eb"><input name="cred" type="text" size="80" maxlength="80" value=""></td>
  </tr>
  <tr>
-  <td class="eb_0 eb">Uploaded By</td>
+  <td class="eb_2 eb">Uploaded By</td>
   <td class="eb_1 eb"><input name="who" type="text" size="80" maxlength="80" value=""></td>
  </tr>
 {%- elif not form.mass -%}
  <tr>
-  <td class="eb_0 eb">Choose from library</td>
+  <td class="eb_2 eb">Choose from library</td>
   <td class="eb_1 eb">
-   {{ render.format_button_input('select') }} <input name="selsearch" type="text" size="60" maxlength="80" value="">
+   {{ format_button_input('select') }} <input name="selsearch" type="text" size="60" maxlength="80" value="">
   </td>
  </tr>
 
 {%- endif %}
  <tr>
-  <td class="eb_0 eb">&nbsp;</td>
+  <td class="eb_2 eb">&nbsp;</td>
   <td class="eb_1 eb">
-   {{ render.format_button_input() }}
+   {{ format_button_input() }}
 {%- if not form.mass and not restrict %}
-   {{ render.format_button_input('replace') }}
+   {{ format_button_input('replace') }}
 {%- endif %}
-   {{ render.format_button_reset('upload') }}
+   {{ format_button_reset('upload') }}
 {%- if not form.mass and not restrict %}
-   {{ render.format_button_input('mass') }}
+   {{ format_button_input('mass') }}
 {%- endif %}
 {%- if not restrict -%}
 {{ edit }}
   {%- if demote %}
-   {{ render.format_button_input('demote') }}
+   {{ format_button_input('demote') }}
   {%- endif %}
 {%- endif %}
   </td>

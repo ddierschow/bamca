@@ -14,10 +14,8 @@
 </table>
 </center><p>
 
-<form action="vars.cgi" name="vars" method="post">
+<form action="/id/{{ variation.mod_id }}/{{ variation.var }}/" name="vars" method="post">
 <input type="hidden" name="page" value="{{ page_id }}">
-<input type="hidden" name="mod" value="{{ variation.mod_id }}">
-<input type="hidden" name="var" value="{{ variation.var }}">
 <input type="hidden" name="ovar" value="{{ variation.var }}">
 <input type="hidden" name="addnew" value="{{ addnew }}">
 <center>
@@ -39,7 +37,14 @@
 {% endif -%}
 <p>
 <center>
-{{ adds }}
+{% for elem in adds %}
+<h3>{{ elem.title }}</h3>
+{% for ent in elem.entry %}
+<table><tr><td class="center">{{ ent.img }}<br>
+{% if ent.credit %}<div class="credit">Photo credit: {{ ent.credit }}</div>{% endif %}
+{{ ent.desc }}</td></tr></table><p>
+{% endfor %}
+{% endfor %}
 </center>
 
 {%- endblock frame_body_panel %}

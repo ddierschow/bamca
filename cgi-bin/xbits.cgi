@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import images   # noqa: E402
-images.bits_main('editor')
+import cgihook  # noqa: F401
+import images
+images.cgi_bits_main('editor')

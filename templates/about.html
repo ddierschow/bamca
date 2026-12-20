@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block page_body %}
+<br>
+<table>
+ <tr>
+  <td colspan="5" class="boxend boxtop"></td>
+ </tr>
+
+ <tr>
+  <td class="boxul"></td>
+  <td class="boxhs" colspan=3></td>
+  <td class="boxur"></td>
+ </tr>
+
+ <tr>
+  <td rowspan="{{ ll|length + 3 }}" class="boxvs"></td>
+  <td colspan="3" class="boxin boxtitle">
+   Bay Area {{ titlelogo }} Collectors' Association Website</td>
+  <td rowspan="{{ ll|length + 3 }}" class="boxvs"></td>
+ </tr>
+
+ <tr>
+  <td colspan="2" class="boxin">
+{{ kv.first }}
+  </td>
+  <td class="boxin c3" rowspan="{{ ll|length + 2 }}"></td>
+ </tr>
+{% for ent in ll %}
+ <tr>
+  <td class="c1 boxin boxrow"><a href="{{ ent.url }}">{{ ent.img }}</a></td>
+  <td class="c2 boxin">{{ ent.description }}</td>
+ </tr>
+{% endfor %}
+ <tr>
+  <td colspan="2" class="boxin"><br>
+{{ kv.second }}
+  </td>
+ </tr>
+
+ <tr>
+  <td class="boxll"></td>
+  <td class="boxhs" colspan="3"></td>
+  <td class="boxlr"></td>
+ </tr>
+
+ <tr>
+  <td colspan="5" class="boxend boxbottom"></td>
+ </tr>
+</table>
+
+<hr>
+
+<div class="black">
+{{ kv.authorization }}
+</div>
+
+<hr>
+
+<h2 class="section">Contributors to the Website</h2>
+<div class="infopanel">
+{{ kv.third }}
+</div>
+
+<hr>
+
+<div class="infopanel">
+{{ kv.others }}
+</div>
+
+<hr>
+
+{%- for flag in flags %}
+{{ flag }}
+{%- endfor %}
+<p>
+{%- endblock page_body -%}

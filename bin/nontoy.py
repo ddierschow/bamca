@@ -1,17 +1,10 @@
 #!/usr/local/bin/python
 
-# needs print elimination
-
-import datetime
-from io import open
 import os
-import pprint
+import string
 
 import basics
-import bfiles
 import config
-import images
-import mbdata
 import render
 import useful
 
@@ -47,7 +40,7 @@ biblios = {
         },
     },
     'mag': {
-        'mags': config.FLAG_BOOK_MAGAZINE,
+        'mags': config.Flag.BOOK_MAGAZINE,
         'tab': 'book',
         'headers': ['*Editor', '*Title', '*Publisher', '*First Year'],
         'show': ['editor', 'title', 'publisher', 'year'],
@@ -71,20 +64,20 @@ biblios = {
 
 
 # links (both site links and map links) aren't working.
-@basics.web_page
-def biblio(pif):
+@basics.cgi_page
+def cgi_biblio(pif):
     pif.ren.hierarchy_append('/', 'Home')
     pif.ren.hierarchy_append(pif.request_uri, pif.ren.title)
 
     def pic_formatter(x):
-        img = pif.ren.find_image_file([str(y) for y in x])
-        return ('/' + '/'.join(pif.ren.find_image_file([str(y) for y in x]))) if ''.join(img) else ''
+        img = pif.ren.img.find_file([str(y) for y in x])
+        return ('/' + '/'.join(pif.ren.img.find_file([str(y) for y in x]))) if ''.join(img) else ''
 
     row_link_formatters = {
         'map': lambda x: '' if '' in x else (map_url + ','.join(x)).replace(' ', '+'),
         'url': lambda x: x[0],
         'pic': pic_formatter,
-        'issues': lambda x: f'biblio.cgi?page=issues&id={x[0]}',
+        'issues': lambda x: f'/biblio/issues/?id={x[0]}',
     }
 
     period_id = pif.form.get_str('id') if pif.page_id == 'mag' else None
@@ -92,17 +85,16 @@ def biblio(pif):
         # crumb
         pass
 
-    pif.ren.print_html()
-
     page_info = biblios.get(pif.page_name, {})
-    sections = pif.dbh.fetch_sections({'page_id': pif.page_id})
+    sections = pif.dbh.fetch_sections(page_id=pif.page_id)
     lsection = render.Section(section=sections[0] if sections else None)
     tab_name = page_info.get('tab', pif.page_name)
+    pif.dbh.get_table_data(tab_name)
     row_links = page_info.get('links', {})
 
-    wheres = [f'flags&{config.FLAG_ITEM_HIDDEN}=0']
+    wheres = [f'flags&{config.Flag.ITEM_HIDDEN}=0']
     if page_info.get('mags') is not None:
-        wheres.append(f'flags&{config.FLAG_BOOK_MAGAZINE}={page_info["mags"]}')
+        wheres.append(f'flags&{config.Flag.BOOK_MAGAZINE}={page_info["mags"]}')
     if period_id:
         wheres.append(f'pub_id={period_id}')
     # period
@@ -115,12 +107,10 @@ def biblio(pif):
     if editable:
         lsection.colist.append('edit')
         lsection.headers['edit'] = '&nbsp;'
-        row_link_formatters['edit'] = lambda x: (
-            '%s/cgi-bin/editor.cgi?table=%s&id=%s' % (pif.secure_host, tab_name, x[0]))
+        row_link_formatters['edit'] = lambda x: f'{pif.secure_host}/editor/{tab_name}/?id={x[0]}'
     for key, hdr in zip(page_info['show'], page_info['headers']):
         if hdr.startswith('*'):
-            hdr = hdr[1:]
-            hdr = f'<a href="biblio.cgi?page={pif.page_name}&sort={key}">{hdr}</a>'
+            hdr = useful.fmt.link(f'/biblio/{pif.page_name}/', hdr[1:], args={'sort': key})
         lsection.colist.append(key)
         lsection.headers[key] = hdr
 
@@ -149,164 +139,55 @@ def biblio(pif):
 
         edlink = ''
         if field == 'title' and editable:
-            if os.path.exists('.' + config.IMG_DIR_BOOK + '/' + fdict['pic_id'] + '.jpg'):
-                edlink += (' ' + pif.ren.format_link('/cgi-bin/imawidget.cgi?d=.%s&f=%s' % (
-                    config.IMG_DIR_BOOK, fdict['pic_id'] + '.jpg'), pif.ren.fmt_mini(icon='paintbrush')))
-            edlink += (' ' + pif.ren.format_link('/cgi-bin/upload.cgi?d=.%s&n=%s' % (
-                config.IMG_DIR_BOOK, fdict['pic_id'] + '.jpg'), pif.ren.fmt_mini(icon='upload')))
+            if os.path.exists(f"{config.ImgDir.BOOK.rel}/{fdict['pic_id']}.jpg"):
+                edlink += ' ' + useful.fmt.link(
+                    '/imawidget/', useful.sym.paintbrush(),
+                    args={'d': f'{config.ImgDir.BOOK.rel}', 'f': f"{fdict['pic_id']}.jpg"})
+            edlink += ' ' + useful.fmt.link(
+                '/upload/', useful.sym.upload(),
+                args={'d': f'{config.LibDir.BOOK.rel}', 'n': f"{fdict['pic_id']}.jpg"})
 
-        return pif.ren.format_link(url, cont) + edlink
+        return useful.fmt.link(url, cont) + edlink
 
-    lrange.entry = [{field: bib_field(fdict, field) for field in lsection.colist} for fdict in table]
+    lrange.entry = [{field: bib_field(fdict, field) for field in lsection.colist}
+                    for fdict in table if not fdict['flags'] & config.Flag.ITEM_HIDDEN]
     pif.ren.set_button_comment(pif)
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=[lsection]))
+    return pif.ren.format_template('simplix.html', listix=render.Listix(section=[lsection]))
 
 
 # -- calendar
 
 
-def event_type(pif, event):
-    return '<center><b>%s</b></center>' % pif.ren.format_image_icon('i_' + event, event.upper())
-
-
-def event(pif, ty, llist):
-    return [event_type(pif, ty),
-            llist.get_arg('&nbsp;').replace(';', '<br>'),
-            llist.get_arg('&nbsp;').replace(';', '<br>'),
-            llist.get_arg('&nbsp;').replace(';', '<br>')]
-
-
-@basics.web_page
-def calendar(pif):
+@basics.cgi_page
+def cgi_calendar(pif):
+    pif.ren.title = (f'Bay Area {pif.ren.img.format_art("matchboxw", also={"align": "absmiddle"})} '
+                     'Collectors Association Calendar')
     pif.ren.hierarchy_append('/', 'Home')
     pif.ren.hierarchy_append(pif.request_uri, 'Calendar')
-    pif.ren.print_html()
 
-    dblist = bfiles.SimpleFile(os.path.join(config.SRC_DIR, 'calendar.dat'))
+    sections = pif.dbh.make_sec_items(pif.dbh.fetch_sections(page_id=pif.page_id))
+    kv = pif.dbh.fetch_key_values(pif.page_id, order='display_order')
+    for sec in sections:
+        sec.events = [x for x in kv if x['section_id'] == sec.id]
 
-    lrange = None
-    lsection = render.Section()
-    llistix = render.Listix(section=[lsection])
-
-    for llist in dblist:
-
-        cmd = llist.get_arg()
-
-        if (cmd == 'h'):
-            for iarg in range(1, llist.args()):
-                arg = llist.get_arg('&nbsp;')
-                lsection.colist.append(arg)
-                lsection.headers[arg] = arg
-
-        elif (cmd == 'm'):
-            lrange.entry.append(dict(zip(lsection.colist, event(pif, 'meet', llist))))
-
-        elif (cmd == 's'):
-            lrange.entry.append(dict(zip(lsection.colist, event(pif, 'show', llist))))
-
-        elif (cmd == 'n'):
-            if lrange:
-                lsection.range.append(lrange)
-            lrange = render.Range(entry=list(), name=llist.get_arg('&nbsp;', 1))
-
-        elif (cmd == 'e'):
-            if lrange:
-                lsection.range.append(lrange)
-            lrange = None
-
-    if lrange:
-        lsection.range.append(lrange)
-
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('calendar.html', sections=sections)
 
 
-@basics.web_page
-def submit_comment(pif):
-    if pif.method == 'GET':
-        raise useful.Redirect('../pages/comment.php')
-    pif.ren.print_html()
-    print(pif.ren.format_head())
-    # useful.write_message(pif.form)
-    ostr = "I am sending this comment for you. "
-
-    mysubject = pif.form.get_str('mysubject')
-    mycomment = pif.form.get_str('mycomment')
-    myname = pif.form.get_str('myname')
-    myemail = pif.form.get_str('myemail')
-    credit = pif.form.get_str('credit')
-    fname = pif.form.get_str('pic.name')
-    fimage = pif.form.get('pic')
-    if isinstance(fimage, list):
-        fimage = b''.join([x for x in fimage if x])
-    pif.form.delete('pic')
-
-    def comment_error(msg):
-        return "<dl><dt>ERROR</dt><dd>%s</dd></dl>" % msg
-
-    if myemail and '@' not in myemail:
-        return comment_error('Badly formatted email address.  Try again.')
-
-    pif.form.change_key('page', 'page_id')
-    fn = "../../comments/comment." + datetime.datetime.now().strftime('%Y%m%d.%H%M%S')
-
-    if any([x in y for x in ('http://', 'https://') for y in (mysubject, mycomment, myemail)]):
-        return comment_error(
-            "Whoa there.  This isn't for submitting links.  Please use the SUGGEST A LINK feature from the link list.")
-
-    ostr += "<dl><dt>My Subject</dt><dd>" + mysubject + "</dd>\n"
-    ostr += "<dl><dt>My Comment</dt><dd>" + mycomment + "</dd>\n"
-    ostr += "<dt>My Name</dt><dd>" + myname + "</dd>\n"
-    ostr += "<dt>My Email</dt><dd>" + myemail + "</dd></dl>\n"
-
-    if fimage:
-        ostr += "<dt>Relevant File</dt><dd>" + fname + "<br>\n"
-        direc = config.INC_DIR
-        descriptions_file = config.LOG_ROOT + '/descr.log'
-        dest_filename = images.get_next_upload_filename()
-        dest_filename = useful.file_save(direc, dest_filename, fimage)
-        images.file_log(direc + '/' + dest_filename, direc)
-
-        cred = who = comment = '-'
-        if mycomment:
-            comment = mbdata.multi_spaces_re.sub(' ', mycomment)
-        if credit:
-            cred = mbdata.multi_spaces_re.sub(' ', credit)
-        if myname:
-            who = mbdata.multi_spaces_re.sub(' ', myname)
-        open(descriptions_file, 'a+').write('\t'.join([dest_filename, '-', '-', '-', comment, cred, who]) + '\n')
-        ostr = '<div class="warning">Thank you for submitting that file.</div><br>\n'
-
-        ostr += "</dd></dl>\n"
-
-    fh = open(fn, "wt")
-    fh.write("_POST\n\n" + pprint.pformat(pif.form, indent=2, width=132) + "\n\n")
-    fh.write("REMOTE_ADDR=" + os.getenv('REMOTE_ADDR') + "\n")
-    ostr += "Thanks for sending that.  Now please use the BACK button on your browser to return to where you were."
-    return ostr
+# -- glossary
 
 
-@basics.web_page
-def counts_main(pif):
-    pif.ren.title = 'Site Counts'
-    pif.ren.print_html()
-    counts = pif.dbh.fetch_counts()
-    v = {c['model_type']: c['count'] for c in counts[1]}
-    for c in counts[0]:
-        c['name'] = mbdata.model_type_names[c['model_type']]
-        c['type'] = mbdata.model_types[c['model_type']]
-        c['vars'] = v.get(c['model_type'], 0)
+@basics.cgi_page
+def cgi_glossary_main(pif):
+    pif.ren.set_button_comment(pif)
+    kv = pif.dbh.fetch_key_values(pif.page_id, order='display_order')
+    header = kv.pop(0)
+    header = (
+        header['entry_value'] + '\n<p>\n' + ' - '.join([
+            f'<a href="#{letter.lower()}" style="font-weight: bold;">{letter}</a>' for letter in string.ascii_uppercase]))
+    kv.sort(key=lambda x: x['entry_key'].lower())
+    return pif.ren.format_template('simplix.html', defix=render.Defix(header=header, range=[
+        render.Range(id=letter, name=f'<h2 id="{letter.lower()}">{letter}</h2>', entry=[
+            render.Entry(text=x['entry_key'], data=x['entry_value']) for x in kv if x['entry_key'].startswith(letter)])
+        for letter in string.ascii_uppercase]))
 
-    things = []
-    for mt in sorted(set(mbdata.model_types.values())):
-        section = render.Section(
-            name=mt,
-            colist=['name', 'count', 'vars'],
-            headers={'name': 'Model Type', 'count': 'Count', 'vars': 'Variations'},
-            range=[render.Range(entry=[x for x in counts[0] if x['type'] == mt])],
-        )
-        tot = sum([x['count'] for x in section.range[0].entry])
-        vc = sum([x['vars'] for x in section.range[0].entry])
-        section.range[0].entry.append({'name': 'total', 'count': tot, 'vars': vc})
-        if tot:
-            things.append(section)
-    return pif.ren.format_template('simplelistix.html', llineup=render.Listix(section=things))
+# 86, 98, 107-109, 122-123, 135, 143-146, 180-187

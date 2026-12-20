@@ -1,4 +1,4 @@
 #!/usr/local/bin/python
 import cgihook  # noqa: F401
 import matrix
-matrix.cats_main('matrix')
+matrix.cgi_cats_main('matrix')

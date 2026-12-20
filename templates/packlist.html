@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {%- import "showix.html" as showix -%}
+{%- from "showix.html" import format_button_input -%}
 
 {% block page_body %}
 
@@ -36,11 +37,11 @@ Filter by Title<br>
 <input type="checkbox" name="verbose" value="1"> <i>Verbose</i>
 <p>
 {% endif %}
-{{- render.format_button_input('submit') }}
+{{- format_button_input('submit') }}
 <input type="hidden" name="{{ page_id }}" value="%s">
 </form>
 {% if page.is_admin %}
-<a href="mass.cgi?tymass=pack&section_id={{ section_id }}&num={{ num }}"><div class="textbutton">ADD</div></a>
+<a href="/mass/pack/?section_id={{ section_id }}&num={{ num }}"><div class="textbutton">ADD</div></a>
 {% endif %}
 </td></tr></table>
 

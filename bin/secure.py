@@ -12,7 +12,6 @@ class Security(object):
     cfgfile = None
 
     def __init__(self, siteid=None):
-        self.cgibin = '../cgi-bin'
         self.is_beta = False
         self.is_alpha = False
         self.read_version()
@@ -62,7 +61,7 @@ class Security(object):
             os.putenv('DOCUMENT_ROOT', self.docroot)
 
     def read_config(self, siteid):
-        self.cfgfile = open(os.path.join(self.htdocs_path, self.cgibin, '.config')).readlines()
+        self.cfgfile = open(os.path.join(self.htdocs_path, '../cgi-bin/.config')).readlines()
         self.set_config(siteid)
 
     def set_config(self, siteid):
@@ -112,7 +111,7 @@ class Security(object):
             try:
                 cookie.load(rawcookie)
             except Exception:
-                sys.stderr.write("cookie decode error\n{}\n".format(rawcookie))
+                sys.stderr.write(f"cookie decode error\n{rawcookie}\n")
         else:
             pass  # sys.stderr.write("cookie missing error\n")
         if not cookie:

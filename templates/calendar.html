@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block page_body %}
+
+<table class="tb">
+<tr class="er">
+  <th class="eh eh_&nbsp;">&nbsp;</th>
+  <th class="eh eh_Date">Date</th>
+  <th class="eh eh_Event">Event</th>
+  <th class="eh eh_Cost">Cost</th></tr>
+
+{% for sec in sections %}
+{% if sec.events %}
+ <tr>
+  <th colspan="4" class="sh">{{ sec.name }}</th>
+ </tr>
+{% for event in sec.events %}
+<tr class="er ln1">
+  <td class="eb eb_1"><center><b><img src="../pic/icon/i_{{ event.entry_type }}.gif" alt="{{ event.entry_type|upper }}"></b></center></td>
+  <td class="eb eb_1">{{ event.entry_key|replace(";", "<br>") }}</td>
+  <td class="eb eb_1">{{ event.entry_value|replace(";", "<br>") }}</td>
+  <td class="eb eb_1">{{ event.note|replace(";", "<br>") }}</td>
+</tr>
+{% endfor %}
+{% endif %}
+{% endfor %}
+</table>
+
+{% endblock page_body %}

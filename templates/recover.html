@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{%- from "showix.html" import format_button_input -%}
 
 {% block page_body %}
 
@@ -23,7 +24,7 @@ here.<p>
  <tr>
   <td>Verification key:</td>
   <td><input type="text" name="vkey">
-  <button type="submit" name="resend" value="1" class="textbutton">{{ render.find_button_label('resend the code') }}</button></td>
+  <button type="submit" name="resend" value="1" class="textbutton">resend_the_code</button></td>
  </tr>
  <tr>
   <td>New password:</td>
@@ -36,7 +37,7 @@ here.<p>
 {% endif %}
  <tr>
   <td></td>
-  <td>{{ render.format_button_input("reset password") }}</td>
+  <td>{{ format_button_input("reset password") }}</td>
  </tr>
 </table>
 </form>

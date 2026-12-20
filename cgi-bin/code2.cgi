@@ -1,4 +1,4 @@
 #!/usr/local/bin/python
 import cgihook  # noqa: F401
 import others
-others.main('code2')
+others.cgi_main('code2')

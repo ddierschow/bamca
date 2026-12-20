@@ -43,7 +43,8 @@ class Tumblr(object):
                 {"start": 0, "end": len(kwargs['caption']), "type": "link", "url": kwargs['link']}]}
         ]
         response = self.client.create_post(self.name, content=content)
-        self.post(TUMBLR_PHOTO, response, **kwargs)
+        response = self.post(TUMBLR_PHOTO, response, **kwargs)
+        return response.get('state')
 
     # def create_text(self, **kwargs):
     #     # title body
@@ -71,7 +72,7 @@ class Tumblr(object):
 
     def post(self, ty_post, response, **kwargs):
         if response.get('state') != 'published':
-            useful.write_message('spooling for later')
+            useful.msg.write('spooling for later')
             self.pif.dbh.insert_tumblr(ty_post, json.dumps(response), json.dumps(kwargs))
         return response
 
@@ -79,7 +80,7 @@ class Tumblr(object):
         ty_post = post['post_type']
         kwargs = json.loads(post['payload'].replace("'", '"').replace('https:', 'http:').replace('/beta.', '/www.'))
         kwargs['state'] = 'published'
-        useful.write_message(kwargs)
+        useful.msg.write(kwargs)
         for tries in range(20):
             if ty_post == TUMBLR_PHOTO:
 
@@ -96,7 +97,7 @@ class Tumblr(object):
                 response = self.client.create_post(self.name, content=content)
 
                 if response.get('state') == 'published':
-                    useful.write_message(f'removing from spool ({tries + 1})')
+                    useful.msg.write(f'removing from spool ({tries + 1})')
                     self.pif.dbh.delete_tumblr(post['id'])
                     break
 
@@ -114,50 +115,49 @@ class Tumblr(object):
             #     response = self.create_video(**kwargs)
             else:
                 response = {'state': 'published'}
-        useful.write_message(response)
-        useful.write_message()
+        useful.msg.write(response)
+        useful.msg.write()
         return response
 
 
 # ---- ---------------------------------------
 
 
-@basics.web_page
-def tumblr_main(pif):
-    pif.ren.print_html()
+@basics.cgi_page
+def cgi_tumblr_main(pif):
     pif.restrict('a')
 
     def make_ent(row):
         blob = json.loads(row['payload'].replace("'", '"'))
         resp = json.loads(row['response'].replace("'", '"'))
         ret = {
-            'id': f'<a href="{pif.dbh.get_editor_link("tumblr", id=row["id"])}">{row["id"]}</a>',
+            'id': f'<a href="{useful.fmt.editor_link("tumblr", id=row["id"])}">{row["id"]}</a>',
             'caption': blob['caption'],
-            'source': pif.ren.format_link(blob['source'], blob['source'][blob['source'].rfind('/') + 1:]),
+            'source': useful.fmt.link(blob['source'], blob['source'][blob['source'].rfind('/') + 1:]),
             'status': resp['meta']['status'],
             'msg': resp['meta']['msg'],
             'errors': '<br>'.join(resp['response']['errors']),
             'size': os.stat(blob['source'][blob['source'].find('/pic') + 1:]).st_size,
         }
         if blob.get('link'):
-            ret['link'] = pif.ren.format_link(blob['link'], blob['link'][blob['link'].rfind('/') + 1:])
+            ret['link'] = useful.fmt.link(blob['link'], blob['link'][blob['link'].rfind('/') + 1:])
         return ret
 
     cols = ['id', 'caption', 'source', 'link', 'status', 'msg', 'errors', 'size']
     llist = render.Listix(id='tumblr', section=[render.Section(
         id='t', name='', colist=cols, headers=cols,
         range=[render.Range(entry=[make_ent(x) for x in pif.dbh.fetch_tumblr_posts()])])])
-    return pif.ren.format_template('simplelistix.html', llineup=llist)
+    return pif.ren.format_template('simplix.html', listix=llist)
 
 
 # ---- ---------------------------------------
 
 
 def post_picture(pif, title, url, link):
-    # url = 'http://www.bamca.org/' + largest
-    # link = 'http://www.bamca.org/cgi-bin/vars.cgi?mod=%s&var=%s' % (self.man, self.var)
+    # url = f'http://www.bamca.org/{largest}'
+    # link = f'http://www.bamca.org/id/{self.man}/{self.var}/'
     pass
-    useful.write_message('Post to Tumblr: ', Tumblr(pif).create_photo(caption=title, source=url, link=link))
+    useful.msg.write('Post to Tumblr: ', Tumblr(pif).create_photo(caption=title, source=url, link=link))
 
 
 def check_table(pif):

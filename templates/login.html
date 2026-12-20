@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{%- from "showix.html" import format_button, format_button_input -%}
 
 {% block page_body %}
 
@@ -8,7 +9,7 @@
 Note that by logging in, you are agreeing to this site storing cookies on your browser.
 These cookies are to give you access to pages and information that cannot normally
 be seen otherwise.  By logging in, you agree to this happening.<p>
-<form method="post" action="/cgi-bin/login.cgi">
+<form method="post" action="/login/">
 {% if dest %}<input type="hidden" name="dest" value="{{ dest }}">{% endif %}
 
 <table><tr><td>
@@ -18,13 +19,13 @@ User ID:</td><td>
 Password:</td><td>
 <input type="password" name="p"></td></tr>
 <tr><td></td><td>
-{{ render.format_button_input("log in") }}
+{{ format_button_input("log in") }}
 </td></tr></table>
 </form>
 
 <p>
-Or you can {{ render.format_button('register', register) }} for a new account.
+Or you can {{ format_button('register', register) }} for a new account.
 
 <p>
-Use this button if you {{ render.format_button('forgot', forgot) }} your password.
+Use this button if you {{ format_button('forgot', forgot) }} your password.
 {% endblock page_body %}

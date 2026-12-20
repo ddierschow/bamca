@@ -20,7 +20,7 @@ errors = []
 
 
 def fix_files(page_id):
-    dn = useful.relpath('.', config.LIB_MAN_DIR, page_id[7:].lower())
+    dn = useful.fil.relpath(config.LibDir.MAN.rel, page_id[7:].lower())
     os.system(f'sudo chown bamca:www {dn}')
     os.system(f'sudo chmod 775 {dn}')
     os.system(f'sudo chown bamca:www {dn}/*.*')
@@ -36,7 +36,7 @@ def grab_page(url):
 def grab_list(ll, fl):
     for url in fl:
         fn = url[url.rfind('/') + 1:]
-        libdir = useful.relpath('.', config.LIB_MAN_DIR, ll['link_line.page_id'][7:].lower())
+        libdir = useful.fil.relpath(config.LibDir.MAN.rel, ll['link_line.page_id'][7:].lower())
         if not os.path.exists(libdir):
             errors.append((ll, url))
         sfn = os.path.join(libdir, fn)
@@ -160,11 +160,11 @@ def alan(pth):
         for pk in pkeys:
             pic = argd.get(pk, '').strip()
             if pic.endswith('.jpg') or pic.endswith('.JPG'):
-                fn = useful.clean_name(pic[pic.rfind('/') + 1:])
+                fn = useful.fil.clean_name(pic[pic.rfind('/') + 1:])
                 # print(url + pic)
                 contents = grab_page(url + pic)
                 if contents:
-                    useful.file_save(libdir, fn, contents)
+                    useful.fil.save(libdir, fn, contents)
                 else:
                     print('# empty')
 
@@ -218,8 +218,8 @@ def run_line(ll):
 
 
 def clean_dir(page_id):
-    ln = useful.relpath('.', config.LIB_DIR, '0files')
-    dn = useful.relpath('.', config.LIB_MAN_DIR, page_id.lower())
+    ln = useful.fil.relpath(config.LibDir.ROOT.rel, '0files')
+    dn = useful.fil.relpath(config.LibDir.MAN.rel, page_id.lower())
     print("attempting to clean", page_id)
     do_top_dir(ln, dn)
     # Given this directory, clean it of things we know we don't want.

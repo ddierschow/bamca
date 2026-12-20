@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block page_body %}
+
+<br>
+<table width="1024" class="banner">
+<tr><td class="bannercell" width="406">
+<img src="/pic/gfx/bamcabay.gif">
+</td>
+<td class="bannercell">
+<center><img src="/pic/gfx/bannertitle.gif"></center>
+</td></tr>
+</table>
+
+<br>
+{% if kv.announce %}<div class="announce">{{ kv.announce }}</div><br>{% endif %}
+
+<table width="1024">
+<tr><td width="40px">&nbsp;</td>
+<td valign="top" class="index">
+{% for sec in sections %}
+<h2>{{ sec.name }}</h2>
+{% if sec.id == 'bamca' %}<img src="/pic/man/var/s_mx113-03.jpg" class="righty">{% endif %}
+{% if sec.id == 'matchbox' %}<img src="/pic/man/s_rw01a.jpg" class="righty">{% endif %}
+ <ul>
+{% for link in sec.links %}
+{% if link.link_type == 'd' %}<a class="database" {% elif link.link_type == 's' %}- <a {% else %}<li><a {% endif %}href="{{ link.url }}">{{ link.name }}</a>
+{% endfor %}
+ </ul>
+{% if not loop.last %}<br>{% endif %}
+{% endfor %}
+</td>
+
+<td width="30px">&nbsp;</td>
+<td width="220px" valign="top">
+<div class="picpanel">
+<center>
+{% for pic in pictures %}
+  <img src="{{ pic }}" vspace="8">
+{% endfor %}
+<br>3 of {{ pic_count }} pictures</center>
+</td>
+</tr>
+
+<tr><td><br></td></tr>
+
+<tr><td colspan=4><table class="auth"><tr><td>{{ auth }}</td></tr></table></td></tr>
+</table>
+<br>
+
+{% endblock page_body %}

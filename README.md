@@ -71,6 +71,10 @@ to these new templates, and more will follow as I have time.
     7.7 published Sunday, 9 February 2025 at 12:01 AM PST
     7.8 published Sunday, 2 March 2025 at 12:01 AM PST
 
+2026 - V8 - Completely rewrote how URLs are handled.
+
+    8.0 still unpublished
+
 
 There are many plans for things to add, but they require time, which
 is in short supply.  I'll do them when I can.  The most pressing
@@ -85,14 +89,10 @@ Current and planned projects:
    * Add support for publications, playsets, packaging, etc.
    * Comparisons are getting better but still need work
    * Need to add support for packs limited to region
-   * Matrix items with no ID aren't well supported
 
 ...BIG things:
 
-   * Convert more rendering code to Jinja2
-   * Add an API
    * Create a mobile-frendly site
-   * Redesign the database schema
 
 Projects independent of software version:
 

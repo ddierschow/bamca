@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import mbsets   # noqa: E402
-mbsets.sets_main('sets', 'page')
+import cgihook  # noqa: F401
+import mbsets
+mbsets.cgi_sets_main('sets', 'page')

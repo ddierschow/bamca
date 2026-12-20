@@ -4,8 +4,6 @@ import config
 import mbdata
 import useful
 
-id_re = re.compile(r'''(?P<a>[a-zA-Z]*)(?P<d>\d*)''')
-
 
 class ManItem(object):
 
@@ -27,7 +25,7 @@ class ManItem(object):
         self.format_with = ''
         self.id = ''
         self.isbn = ''
-        self.link = "single.cgi?id"
+        self.link = "/id/"
         self.make = ''
         self.model_type = 'SF'
         self.name = ''
@@ -53,6 +51,7 @@ class ManItem(object):
 
             else:
                 self.id = self.ref_id = mod.get('base_id.id') or ''
+                self.link = f'/id/{self.id}/'
                 self.visual_id = self.default_id(self.id)
                 self.first_year = mod.get('base_id.first_year') or ''
                 self.flags = mod.get('base_id.flags') or 0
@@ -86,7 +85,7 @@ class ManItem(object):
                         self.first_year = mod['alias.first_year']
                     self.id = mod['alias.id']
                     if self.ref_id != self.id:
-                        self.description += ';same as ' + self.ref_id
+                        self.description += f';same as {self.ref_id}'
                     # self.vehicle_type = mod['vehicle_type'] or ''
 
                 self.vars = mod.get('vars', 0)  # for single only
@@ -101,6 +100,7 @@ class ManItem(object):
             # EVERYBODY has a base_id.  After that, we differentiate.
             if hasattr(mod, 'rawname'):  # ManItem
                 self.id = self.ref_id = mod.id
+                self.link = f'/id/{self.id}/'
                 self.first_year = mod.first_year
                 self.flags = mod.flags
                 self.model_type = mod.model_type
@@ -132,23 +132,23 @@ class ManItem(object):
             self.pub = PubItem(mod.pub if hasattr(mod, 'pub') else {})
 
         if self.pack.id:
-            self.link = 'packs.cgi?id'
+            self.link = '/pack/'
         self.unlicensed = '-' if self.make == 'unl' else '?' if not self.make else ' '
-        self.casting_type = mbdata.model_types.get(self.model_type, 'Casting')
+        self.casting_type = mbdata.ModelType[self.model_type].title if mbdata.ModelType.has(self.model_type) else 'Casting'
         self.descs = [x for x in self.description.split(';') if x]
         self.filename = self.id.lower()
         self.iconname = self.icon_name(self.rawname)
-        self.linkid = self.ref_id
+        self.linkid = ''  # self.ref_id
         self.shortname = self.short_name(self.rawname)
-        self.libdir = useful.relpath('.', config.LIB_MAN_DIR, self.id.lower())
+        self.libdir = useful.fil.relpath(config.LibDir.MAN.rel, self.id.lower())
 
     def __str__(self):
         return f'ManItem: {self.id}'
 
     @staticmethod
     def default_id(id):
-        if id_m := id_re.match(id):
-            return id_m.group('a').upper() + '-' + id_m.group('d')
+        if id_m := mbdata.id_breakdown_re.match(id):
+            return id_m.group('s').upper() + '-' + id_m.group('n')
         return id_m
 
     def get_attr(self, k, v=''):
@@ -193,51 +193,205 @@ class ManItem(object):
 
     @property
     def made(self):
-        return not (self.flags & config.FLAG_MODEL_NOT_MADE)
+        return not (self.flags & config.Flag.MODEL_NOT_MADE)
 
     @property
     def not_made(self):
-        return bool(self.flags & config.FLAG_MODEL_NOT_MADE)
+        return bool(self.flags & config.Flag.MODEL_NOT_MADE)
 
     @property
     def code_2(self):
-        return bool(self.flags & config.FLAG_MODEL_CODE_2)
+        return bool(self.flags & config.Flag.MODEL_CODE_2)
 
     @property
     def is_no_variation(self):
-        return bool(self.flags & config.FLAG_MODEL_NO_VARIATION)
+        return bool(self.flags & config.Flag.MODEL_NO_VARIATION)
 
     @property
     def no_id(self):
-        return bool(self.flags & config.FLAG_MODEL_NO_ID)
+        return bool(self.flags & config.Flag.MODEL_NO_ID)
 
     @property
     def id_incorrect(self):
-        return bool(self.flags & config.FLAG_MODEL_ID_INCORRECT)
+        return bool(self.flags & config.Flag.MODEL_ID_INCORRECT)
 
     @property
     def show_all_variations(self):
-        return bool(self.flags & config.FLAG_MODEL_SHOW_ALL_VARIATIONS)
+        return bool(self.flags & config.Flag.MODEL_SHOW_ALL_VARIATIONS)
 
     @property
     def hide_image(self):
-        return bool(self.flags & config.FLAG_MODEL_HIDE_IMAGE)
+        return bool(self.flags & config.Flag.MODEL_HIDE_IMAGE)
 
     @property
     def no_specific_model(self):
-        return bool(self.flags & config.FLAG_MODEL_NO_SPECIFIC_MODEL)
+        return bool(self.flags & config.Flag.MODEL_NO_SPECIFIC_MODEL)
 
     @property
     def casting_revised(self):
-        return bool(self.flags & config.FLAG_MODEL_CASTING_REVISED)
+        return bool(self.flags & config.Flag.MODEL_CASTING_REVISED)
 
     @property
     def variation_verified(self):
-        return bool(self.flags & config.FLAG_MODEL_VARIATION_VERIFIED)
+        return bool(self.flags & config.Flag.MODEL_VARIATION_VERIFIED)
 
     @property
     def baseplate_visible(self):
-        return bool(self.flags & config.FLAG_MODEL_BASEPLATE_VISIBLE)
+        return bool(self.flags & config.Flag.MODEL_BASEPLATE_VISIBLE)
+
+    @property
+    def href(self):
+        return useful.fmt.link(self.link, f'{self.id}: {self.name}')
+
+    def recalc_description(self, pif, showtexts=False, verbose=False):
+        '''Main call to create text_* from format_* and attributes.'''
+        # verbose = showtexts = True
+        useful.verbose = verbose
+        cas_dat = pif.dbh.get_table_data('casting')
+        var_dat = pif.dbh.get_table_data('variation')
+        cols = cas_dat.formats
+        varign = var_dat.meta + ['vs']
+
+        # I apologize in advance for this function.
+        def fmt_desc(var, field):
+
+            def fmt_detail(fmt):
+
+                def fmt_subdetail(sfmt):
+                    attr_name, sfmt, default, is_opt = self.parse_detail_format(sfmt, var['deco_type'])
+                    if attr_name:
+                        if attr_name not in var:
+                            # useful.msg.debug('!', attr_name)  # this is actually ok
+                            return attr_name, ''
+                        value = var.get(attr_name)
+                        if not value or (is_opt and (value == 'no' or value == '-')):
+                            return attr_name, default
+                    return attr_name, sfmt
+
+                return [fmt_subdetail(x) for x in fmt[1:].split('/')] if fmt[0] == '@' else fmt_subdetail(fmt)[1]
+
+            fmts = [y for y in [fmt_detail(x) for x in self.get_attr(field, '').split('|') if x] if y]
+            descs = []
+            for fmt in fmts:
+                desc = ''
+                try:
+                    # YES I'm still using '%'!  Hate me if you want.
+                    desc = (
+                        fmt % var if isinstance(fmt, str) else fmt[2][1] % var if var[fmt[0][0]] == var[fmt[1][0]] else
+                        ', '.join([fmt[0][1] % var, fmt[1][1] % var]))
+                except Exception:
+                    useful.msg.debug('!', field, fmt)
+                if descs and descs[-1] == desc:
+                    continue
+                descs.append(desc.replace('  ', ' '))
+            if showtexts:
+                useful.msg.write(' ', field[7:10], ':', descs)
+            return ', '.join(descs)
+
+        for orig_var in pif.dbh.depref('variation', pif.dbh.fetch_variations(self.id)):
+            useful.msg.debug(var_id := orig_var['var'])
+            var = {}
+            for k, v in orig_var.items():
+                cmps = mbdata.components.get(k, {})
+                v = v or ''
+                if k not in varign:
+                    val = _val = ''
+                    for w in v.split('|'):
+                        t = ''
+                        if '~' in w:
+                            t, w = w.split('~')
+                            t = cmps.get(t, t)
+                        val += (cmps.get('_', '') if val and w else '') + f' {w} {t}'
+                        _val += (cmps.get('_', '') if _val and w else '') + f' {w}'
+                    var[k] = val.strip()
+                    var['_' + k] = _val.strip()
+            pif.dbh.update_variation(
+                {f'text_{x}': fmt_desc(var, f'format_{x}') for x in cols},
+                {'mod_id': self.id, 'var': var_id})
+
+    # [?][*=&]attr[^prepend][+append][#default]
+    # ?... = attribute is optional: "no", "-", or missing just omits it.
+    # *attr = value attr
+    # =attr = attr value
+    # &attr = value
+    # @attr1/attr2/attr3 = *attr1, *attr2 if different, else &attr1+attr3 -- not implemented
+    # ^prepend = prepended text
+    # +append = appended text
+    # #default if value is blank
+    # |~ for field splitting - want to figure out a way to do this for wheels
+    @staticmethod
+    def parse_detail_format(fmt, deco_type):
+        titles = {'deco': dict(mbdata.DecoType.select())}
+
+        def get_title(attr_name):
+            return titles.get(attr_name, {}).get(deco_type, attr_name.replace('_', ' '))
+
+        def opt_split(val, by):
+            return val.split(by, 1) if by in val else (val, '')
+
+        attr_name = ''
+        attr_re = re.compile(r'%\((?P<a>[^)]*)\)s')
+
+        if is_opt := fmt.startswith('?'):
+            fmt = fmt[1:]
+
+        fmt, default = opt_split(fmt, '#')
+        fmt, fmt_append = opt_split(fmt, '+')
+        fmt, fmt_prepend = opt_split(fmt, '^')
+
+        if fmt.startswith('*'):
+            attr_name = fmt[1:]
+            fmt = f'%({attr_name})s {get_title(attr_name)}'
+        elif fmt.startswith('='):
+            attr_name = fmt[1:]
+            fmt = f'{get_title(attr_name)} %({attr_name})s'
+        elif fmt.startswith('&'):
+            attr_name = fmt[1:]
+            fmt = f'%({attr_name})s'
+        elif '%' in fmt:  # raw format
+            # MI818 still needs this, at the least.
+            if attr_m := attr_re.search(fmt):
+                attr_name = attr_m.group('a')
+        else:  # literal string
+            attr_name = None
+        return attr_name, f'{fmt_prepend} {fmt} {fmt_append}'.strip(), default, is_opt
+
+    def check_mod_description_formatting(self, pif, attrs=None, linesep=''):
+        cas_cols = ['format_' + x for x in pif.dbh.get_table_data('casting').formats]
+        var_cols = pif.dbh.get_table_data('variation').internals
+        attrs = [x['attribute.attribute_name'] for x in (pif.dbh.fetch_attributes(self.id) if attrs is None else attrs)]
+        attributes = var_cols + attrs
+        messages = ''
+        retval = False
+        missing = []
+        if not self.made:
+            return retval, messages, missing
+        for cas_col in cas_cols:
+            if cas_val := self.get_attr(cas_col):
+                for fmt in cas_val.split('|'):
+                    attr = self.parse_detail_format(fmt, 't')[0]
+                    if attr and (attr[1:] if attr.startswith('_') else attr) not in attributes:
+                        messages += f'{self.id} ! {cas_col} {fmt} {attr}{linesep}\n'
+                        missing.append(attr)
+                        retval = True
+        for attr in attributes:
+            found = False
+            attr_re = re.compile(rf'\b{attr}\b')
+            for col in cas_cols[1:]:  # ignore description for this check
+                if attr_re.search(self.get_attr(col)):
+                    found = True
+                    break
+            messages += f'{self.id} {"+" if found else "-"} {attr}{linesep}\n'
+            retval = retval or not found
+        return retval, messages, missing
+
+    def normalize_var_id(self, var_id):
+        if var_id[0].isdigit():
+            while var_id and var_id[0] == '0':
+                var_id = var_id[1:]
+            digs = int(mbdata.starting_digits_re.match(var_id).end())
+            var_id = '0' * (int(self.variation_digits) - digs) + var_id
+        return var_id
 
 
 class VSItem(object):
@@ -317,8 +471,8 @@ class VarItem(object):
             self.category = var.get(f'{prefix}category', '').split()
             self.variation_type = var.get(f'{prefix}variation_type') or ''
             self.area = var.get(f'{prefix}area', '').split(';')
-            self.area = ', '.join([mbdata.get_countries().get(x, mbdata.areas.get(x, x)) for x in self.area])
-            self.link = f'?mod={self.mod_id}&var={self.var}'
+            self.area = ', '.join([mbdata.Country.get(x, x) for x in self.area])
+            self.link = f'/id/{self.mod_id}/{self.var}/'
             self._catdefs = {}
             if 'vs' in var:
                 self.vs = [VSItem(x) for x in var['vs']]
@@ -371,8 +525,8 @@ class VarItem(object):
             self.category = var.category
             self.variation_type = var.variation_type or ''
             self.area = var.area.split(';')
-            self.area = ', '.join([mbdata.get_countries().get(x, mbdata.areas.get(x, x)) for x in self.area])
-            self.link = f'?mod={self.mod_id}&var={self.var}'
+            self.area = ', '.join([mbdata.Country.get(x, x) for x in self.area])
+            self.link = f'/id/{self.mod_id}/{self.var}/'
             self._catdefs = {}
             self.vs = [VSItem(x) for x in var.vs]
             if vs:
@@ -396,15 +550,15 @@ class VarItem(object):
 
     @property
     def is_code_2(self):
-        return bool(self.flags & config.FLAG_MODEL_CODE_2)
+        return bool(self.flags & config.Flag.MODEL_CODE_2)
 
     @property
     def is_verified(self):
-        return bool(self.flags & config.FLAG_MODEL_VARIATION_VERIFIED)
+        return bool(self.flags & config.Flag.MODEL_VARIATION_VERIFIED)
 
     @property
     def is_wrong_id(self):
-        return bool(self.flags & config.FLAG_MODEL_ID_INCORRECT)
+        return bool(self.flags & config.Flag.MODEL_ID_INCORRECT)
 
     @property
     def pic_file_name(self):
@@ -466,6 +620,14 @@ class PackItem(object):
     def get(self, k, v=''):
         return getattr(self, k, v)
 
+    @property
+    def made(self):
+        return not (self.flags & config.Flag.MODEL_NOT_MADE)
+
+    @property
+    def not_made(self):
+        return bool(self.flags & config.Flag.MODEL_NOT_MADE)
+
 
 class PackModelItem(object):
 
@@ -503,7 +665,7 @@ class PackModelItem(object):
 
     @property
     def no_specific_casting(self):
-        return not self.mod_id or self.mod_id == 'unknown' or (self.flags & config.FLAG_MODEL_NO_SPECIFIC_MODEL)
+        return not self.mod_id or self.mod_id == 'unknown' or (self.flags & config.Flag.MODEL_NO_SPECIFIC_MODEL)
 
 
 class PubItem(object):
@@ -565,7 +727,11 @@ class PageItem(object):
 
     @property
     def is_hidden(self):
-        return bool(self.flags & config.FLAG_PAGE_INFO_HIDDEN)
+        return bool(self.flags & config.Flag.PAGE_INFO_HIDDEN)
+
+    @property
+    def hide_title(self):
+        return bool(self.flags & config.Flag.PAGE_INFO_HIDE_TITLE)
 
 
 class SecItem(object):
@@ -607,27 +773,41 @@ class SecItem(object):
 
     @property
     def is_hidden(self):
-        return bool(self.flags & config.FLAG_SECTION_HIDDEN)
+        return bool(self.flags & config.Flag.SECTION_HIDDEN)
 
     @property
     def default_ids(self):
-        return bool(self.flags & config.FLAG_SECTION_DEFAULT_IDS)
+        return bool(self.flags & config.Flag.SECTION_DEFAULT_IDS)
 
     @property
     def no_firsts(self):
-        return bool(self.flags & config.FLAG_SECTION_NO_FIRSTS)
+        return bool(self.flags & config.Flag.SECTION_NO_FIRSTS)
 
     @property
     def show_ids(self):
-        return bool(self.flags & config.FLAG_SECTION_SHOW_IDS)
+        return bool(self.flags & config.Flag.SECTION_SHOW_IDS)
 
     @property
     def hide_image(self):
-        return bool(self.flags & config.FLAG_SECTION_HIDE_IMAGE)
+        return bool(self.flags & config.Flag.SECTION_HIDE_IMAGE)
 
     @property
     def group_singles(self):
-        return bool(self.flags & config.FLAG_SECTION_GROUP_SINGLES)
+        return bool(self.flags & config.Flag.SECTION_GROUP_SINGLES)
+
+    def format_disp(self, x):
+        return (self.disp_format % x) if '%' in self.disp_format else self.disp_format
+
+    def format_link(self, x):
+        return (self.link_format % x) if '%' in self.link_format else self.link_format
+
+    def format_img(self, x):
+        return (self.img_format % x) if '%' in self.img_format else self.img_format
+
+    def needs_num_id(self):
+        return (mbdata.d_re.search(self.disp_format) or
+                mbdata.d_re.search(self.link_format) or
+                mbdata.d_re.search(self.img_format))
 
 
 class LineItem(object):
@@ -643,11 +823,11 @@ class LineItem(object):
             self.id = mod['lineup_model.id']
             self.base_id = mod['lineup_model.base_id']
             self.mod_id = mod['lineup_model.mod_id']
-            self.sub_id = mod['lineup_model.sub_id']
+            self.sub_id = mod.get('lineup_model.sub_id', '')
             self.number = mod['lineup_model.number']
-            self.display_order = mod['lineup_model.display_order'] or 0
-            self.flags = mod['lineup_model.flags']
-            self.style_id = mod['lineup_model.style_id']
+            self.display_order = mod.get('lineup_model.display_order') or 0
+            self.flags = mod.get('lineup_model.flags' or 0)
+            self.style_id = mod.get('lineup_model.style_id', '')
             self.region = mod['lineup_model.region']
             self.year = mod['lineup_model.year']
             self.name = mod['lineup_model.name']
@@ -680,7 +860,6 @@ class LineItem(object):
         self.cvarlist = []
         self.no_casting = False
         self.no_variation = False
-        self.not_made = bool(self.flags & config.FLAG_MODEL_NOT_MADE)
         self.pdir = ''
         self.picture_only = False
         self.show_vars = False
@@ -696,8 +875,17 @@ class LineItem(object):
     def uses_variations(self):
         return self.man.model_type in ['AC', 'ET', 'KS', 'RW', 'SB', 'SF', 'BR', 'YY', 'CH']  # 'MP'?
 
+    @property
+    def multi_vars(self):
+        return bool(self.flags & config.Flag.LINEUP_MODEL_MULTI_VARS)
 
-d_re = re.compile(r'%\d*d')
+    @property
+    def no_id(self):
+        return bool(self.flags & config.Flag.MODEL_NO_ID)
+
+    @property
+    def not_made(self):
+        return bool(self.flags & config.Flag.MODEL_NOT_MADE)
 
 
 class MatItem(object):
@@ -707,12 +895,12 @@ class MatItem(object):
             sec = SecItem(mat)
         if 'page_info.id' in mat:
             self.page_info = PageItem(mat)
-        self.disp_format = sec.disp_format
-        is_num_id = d_re.search(sec.disp_format) or d_re.search(sec.link_format) or d_re.search(sec.img_format)
+        is_num_id = sec.needs_num_id()
         self.pdir = sec.pic_dir
 
         prefix = 'matrix_model.' if 'matrix_model.id' in mat else ''
         self.id = mat.get(f'{prefix}id') or ''
+        self.base_id = mat.get(f'{prefix}base_id') or ''
         self.mod_id = mat.get(f'{prefix}mod_id') or ''
         self.sub_id = mat.get(f'{prefix}sub_id') or ''
         self.section_id = mat.get(f'{prefix}section_id') or sec.id
@@ -740,16 +928,19 @@ class MatItem(object):
         # call format_image_* with that.
         if is_num_id:
             self.range_id = int(self.range_id) if self.range_id else 0
-        if self.range_id and sec.disp_format:
-            self.disp_id = sec.disp_format % self.range_id
         if self.sub_id:
-            self.link = useful.clean_name(self.sub_id, '/')
+            self.disp_id = self.sub_id
+        elif self.range_id and sec.disp_format:
+            self.disp_id = sec.disp_format % self.range_id
+        if self.base_id:
+            self.link = self.base_id
+        elif self.sub_id:
+            self.link = useful.fil.clean_name(self.sub_id, '/')
         elif self.range_id and sec.link_format:
-            self.link = useful.clean_name(sec.link_format % self.range_id if '%' in sec.link_format else
-                                          sec.link_format, '/')
+            self.link = useful.fil.clean_name(sec.format_link(self.range_id), '/')
 
         self.vs = VSItem(mat)
-        subname_id = mbdata.reverse_regions.get(self.subname, '')
+        subname_id = mbdata.Region.key(self.subname, '')
         self.sub_id_matches = not (subname_id and self.vs.sec_id and subname_id != self.vs.sec_id)
         self.displayed_id = '&nbsp;'
         self.style_id = 'wh'
@@ -763,19 +954,23 @@ class MatItem(object):
 
     @property
     def is_no_variation(self):
-        return bool(self.flags & config.FLAG_MODEL_NO_VARIATION)
+        return bool(self.flags & config.Flag.MODEL_NO_VARIATION)
 
     @property
     def show_all_variations(self):
-        return bool(self.flags & config.FLAG_MODEL_SHOW_ALL_VARIATIONS)
+        return bool(self.flags & config.Flag.MODEL_SHOW_ALL_VARIATIONS)
 
     @property
     def no_id(self):
-        return bool(self.flags & config.FLAG_MODEL_NO_ID)
+        return bool(self.flags & config.Flag.MODEL_NO_ID)
 
     @property
     def not_made(self):
-        return bool(self.flags & config.FLAG_MODEL_NOT_MADE)
+        return bool(self.flags & config.Flag.MODEL_NOT_MADE)
+
+    @property
+    def secondary(self):
+        return bool(self.flags & config.Flag.MATRIX_MODEL_SECONDARY)
 
 
 class LinkLineItem(object):
@@ -816,60 +1011,47 @@ class LinkLineItem(object):
 
     @property
     def associable(self):
-        return bool(self.flags & config.FLAG_LINK_LINE_ASSOCIABLE)
+        return bool(self.flags & config.Flag.LINK_LINE_ASSOCIABLE)
 
     @property
     def disabled(self):
-        return bool(self.flags & config.FLAG_LINK_LINE_DISABLED)
+        return bool(self.flags & config.Flag.LINK_LINE_DISABLED)
 
     @property
     def format_large(self):
-        return bool(self.flags & config.FLAG_LINK_LINE_FORMAT_LARGE)
+        return bool(self.flags & config.Flag.LINK_LINE_FORMAT_LARGE)
 
     @property
     def hidden(self):
-        return bool(self.flags & config.FLAG_LINK_LINE_HIDDEN)
+        return bool(self.flags & config.Flag.LINK_LINE_HIDDEN)
 
     @property
     def indented(self):
-        return bool(self.flags & config.FLAG_LINK_LINE_INDENTED)
+        return bool(self.flags & config.Flag.LINK_LINE_INDENTED)
 
     @property
     def new(self):
-        return bool(self.flags & config.FLAG_LINK_LINE_NEW)
+        return bool(self.flags & config.Flag.LINK_LINE_NEW)
 
     @property
     def not_verifiable(self):
-        return bool(self.flags & config.FLAG_LINK_LINE_NOT_VERIFIABLE)
+        return bool(self.flags & config.Flag.LINK_LINE_NOT_VERIFIABLE)
 
     @property
     def paypal(self):
-        return bool(self.flags & config.FLAG_LINK_LINE_PAYPAL)
+        return bool(self.flags & config.Flag.LINK_LINE_PAYPAL)
 
     @property
     def reciprocal(self):
-        return bool(self.flags & config.FLAG_LINK_LINE_RECIPROCAL)
+        return bool(self.flags & config.Flag.LINK_LINE_RECIPROCAL)
 
     @property
     def raw_html(self):
-        return bool(self.flags & config.FLAG_LINK_LINE_RAW_HTML)
+        return bool(self.flags & config.Flag.LINK_LINE_RAW_HTML)
 
     @property
     def bullet(self):
-        match self.link_type:
-            case 'b':
-                return '<i class="fas fa-exclamation-triangle red"></i>'
-            case 'f':
-                return '<i class="fas fa-folder"></i>'
-            case 'l':
-                return '<span class="blue">&#x25cf;</span>'
-            case 'n':
-                return '&nbsp;'
-            case 's':
-                return '<i class="fas fa-star"></i>'
-            case 'x':
-                return '&#x1F5D1;'
-        return ''
+        return useful.sym.bullet(self.link_type)
 
     @property
     def desc(self):
@@ -893,6 +1075,42 @@ class BoxTypeItem(object):
         self.end_flap = bt[f'{prefix}end_flap']
         self.model_name = bt[f'{prefix}model_name']
         self.notes = bt[f'{prefix}notes']
+        if bt.get('alias.mod_id'):
+            self.mod = ManItem(bt)
 
     def get(self, k, v=''):
         return getattr(self, k, v)
+
+
+class UserItem(object):
+
+    def __init__(self, us):
+        prefix = 'user.' if 'user.id' in us else ''
+        self.id = us[f'{prefix}id']
+        self.email = us[f'{prefix}email']
+        self.first_name = us[f'{prefix}first_name']
+        self.flags = us[f'{prefix}flags']
+        self.interests = us[f'{prefix}interests']
+        self.last_login = us[f'{prefix}last_login']
+        self.last_name = us[f'{prefix}last_name']
+        self.location = us[f'{prefix}location']
+        self.photographer_id = us[f'{prefix}photographer_id']
+        self.privs = us[f'{prefix}privs']
+        self.user_id = us[f'{prefix}user_id']
+        self.vkey = us[f'{prefix}vkey']
+
+    @property
+    def name(self):
+        return self.user_id
+
+    @property
+    def verified(self):
+        return bool(self.flags & config.Flag.USER_VERIFIED)
+
+    @property
+    def in_password_recovery(self):
+        return bool(self.flags & config.Flag.USER_PASSWORD_RECOVERY)
+
+    @property
+    def is_bamca_member(self):
+        return bool(self.flags & config.Flag.USER_BAMCA_MEMBER)

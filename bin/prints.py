@@ -6,7 +6,6 @@ import itertools
 import os
 
 import basics
-import bfiles
 import bldata
 from bxdata import box_lookups
 import config
@@ -20,11 +19,14 @@ import useful
 # ----- blister --------------------------------------------------------
 
 
-@basics.web_page
-def blister(pif):
+@basics.cgi_page
+def cgi_blister(pif):
+    if pif.form.get_str('region'):
+        return blister_region(pif, pif.form.get_str('region'))
+
+    pif.ren.set_button_comment(pif)
     pif.ren.set_page_extra(pif.ren.modal_js)
     # pif.ren.set_page_extra(pif.ren.toggle_display_js)
-    pif.ren.print_html()
 
     # All this here nonsense is to create the picture entries for the examples.
 
@@ -36,7 +38,7 @@ def blister(pif):
     for example in bldata.lexamples:
         bpid = example[0][:example[0].find('-') + 2]
         pdir, pic = example[1].rsplit('/', 1)
-        img = pif.ren.find_image_path(pic, pdir='pic/' + pdir, largest='m')
+        img = pif.ren.img.find_path(pic, pdir=f'pic/{pdir}', largest='m')
         if img:
             lexamples.setdefault(bpid, [])
             lexamples[bpid].append((example[0], img))
@@ -50,7 +52,7 @@ def blister(pif):
             bpid = example[0][:example[0].find('-') + 2]
             pdir = lup_model['section.pic_dir'] or lup_model['page_info.pic_dir']
             pic = lup_model['lineup_model.base_id']
-            img = pif.ren.find_image_path(pic, pdir=pdir, largest='m')
+            img = pif.ren.img.find_path(pic, pdir=pdir, largest='m')
             if img:
                 lexamples.setdefault(bpid, [])
                 lexamples[bpid].append((example[0], img))
@@ -60,7 +62,7 @@ def blister(pif):
             bpid = f'{region[0]}-{btype[0][0]}'
             glist = [
                 (x[x.rfind('/') + 1:-4].upper(), x)
-                for x in sorted(glob.glob(f'{pif.ren.pic_dir}/{bpid.lower()}*.jpg'))]
+                for x in sorted(glob.glob(f'{pif.ren.img.pic_dir}/{bpid.lower()}*.jpg'))]
             for pic, img in lexamples.get(bpid, []):
                 add_to_image_list(glist, pic, img)
             rexamples[bpid] = sorted(glist)
@@ -77,9 +79,16 @@ def blister(pif):
     mat_models = {x['matrix_model.base_id']: x for x in pif.dbh.fetch_matrix_model_blisters(bl_aliases.values())}
     for cat in cexamples:
         cexamples[cat] = cat_example(pif, cat, mat_models.get(bl_aliases.get(cat)))
+    kv = pif.dbh.fetch_key_values('blister', order='display_order')
+
+    yexamples = (
+        '<ul>'
+        f'<li>{useful.fmt.link("/blister/", args={'region': 'R'}, txt="See sample EU/INT blister packs since 1971")}'
+        f'<li>{useful.fmt.link("/blister/", args={'region': 'U'}, txt="See sample US blister packs since 1971")}'
+        '</ul>')
 
     return pif.ren.format_template('blister.html', core=bldata.core, other=bldata.other,
-                                   rexamples=rexamples, cexamples=cexamples)
+                                   rexamples=rexamples, cexamples=cexamples, kv=kv, yexamples=yexamples)
 
 
 def add_to_image_list(glist, pic, img):
@@ -104,11 +113,32 @@ def cat_example(pif, pic, mat_model):
     if mat_model:
         pdir = mat_model['section.pic_dir'] or mat_model['page_info.pic_dir']
         pic = mat_model['matrix_model.base_id']
-        img = pif.ren.find_image_path(pic, pdir=pdir, largest='m')
+        img = pif.ren.img.find_path(pic, pdir=pdir, largest='m')
         if img:
             return img
-    img = pif.ren.find_image_path(pic, pdir=pif.ren.pic_dir, largest='m')
+    img = pif.ren.img.find_path(pic, pdir=pif.ren.img.pic_dir, largest='m')
     return img or None
+
+
+def blister_region(pif, region):
+    pif.ren.title = f'Matchbox Core Boxes and Blister Packs - {mbdata.Region[region]}'
+    ostr = ''
+    if year := pif.form.get_str('year'):
+        page = pif.dbh.make_page_item(pif.dbh.fetch_page(f'year.{year}'))
+        for img in sorted(glob.glob(f'{page.pic_dir}/m_{page.id[5:]}{region}*.jpg'.lower())):
+            ostr += (
+                f'<img src="/{img}" class="toppy width_s" title="{img[img.rfind('/') + 3:-4]}">\n')
+        return pif.ren.format_template("simplix.html", content=ostr)
+    pages = pif.dbh.make_page_items(pif.dbh.fetch_pages(where='id > "year.1970" and format_type="lineup"', order='id'))
+    ostr += (
+        'Hover over the picture to see the year.  '
+        'Click on the picture to see all core blisterpacks/boxes for that year.<br>')
+    for page in pages:
+        imgs = sorted(glob.glob(f'{page.pic_dir}/m_{page.id[5:]}{region}*.jpg'.lower()))
+        if imgs:
+            ostr += (f'<a href="/blister/?region={region}&year={page.id[5:]}">'
+                     f'<img src="/{imgs[0]}" class="toppy width_s" title="{page.id[5:]}"></a>\n')
+    return pif.ren.format_template("simplix.html", content=ostr)
 
 
 # ----- boxart ---------------------------------------------------------
@@ -121,23 +151,17 @@ def box_lookup(col, val):
 def single_box(pif, mod, box):
     ign_cols = ['id', 'mod_id', 'pic_id', 'section_id']
     pic_name = f'x_{box.mod_id}-{box.box_type[0]}{box.pic_id}'.lower()
-    pics = pif.ren.find_image_files(pic_name + '*')
-    if mod:
-        ostr = show_model(pif, mod)
-    else:
-        ostr = box.mod_id + '<br>'
-    # ostr += pic_name + '<br>\n'
+    pics = pif.ren.img.find_files(f'{pic_name}*')
+    ostr = show_model(pif, mod) if mod else f'{box.mod_id}<br>'
     for col in pif.dbh.get_table_data('box_type').columns:
         if col not in ign_cols and box.get(col):
             vals = [x.replace('\n', '<br>') for x in box_lookup(col, box.get(col))]
-            ostr += (f"<b>{box_lookup(col, '_title')[0]}</b><ul>\n" +
-                     ''.join([f"<li>{x}\n" for x in vals]) +
-                     '</ul>\n')
-    istr = pif.ren.format_image_selectable(pics, pic_name)
+            ostr += f"<b>{box_lookup(col, '_title')[0]}</b>{useful.fmt.ul_list(vals)}"
+    istr = pif.ren.img.format_selectable(pics, pic_name)
     if pif.is_allowed('ma'):
-        istr = f'<a href="upload.cgi?d=.{config.IMG_DIR_BOX}&n={pic_name}.jpg">{istr}</a>'
-        istr += '<br>' + pif.ren.format_button_link("edit", pif.dbh.get_editor_link('box_type', id=box.id))
-    istr += '<center>' + pif.ren.format_image_selector(pics, pic_name) + '</center>'
+        istr = (f'<a href="/upload/?d={config.ImgDir.BOX.rel}&n={pic_name}.jpg">{istr}</a>'
+                f'<br>{useful.fmt.button("edit", useful.fmt.editor_link("box_type", id=box.id))}')
+    istr += f'<center>{pif.ren.img.format_selector(pics, pic_name)}</center>'
     ent = {'inf': ostr, 'pic': istr}
     return ent
 
@@ -145,25 +169,22 @@ def single_box(pif, mod, box):
 # need to add va, middle to eb_1 style
 
 
-def get_box_image(pif, picroot, picsize=None, largest=mbdata.IMG_SIZ_PETITE, compact=False):
+def get_box_image(pif, picroot, picsize=None, largest=mbdata.ImgSiz.PETITE, compact=False):
     if compact:
-        product_image_path, product_image_file = pif.ren.find_image_file(picroot, prefix=picsize)
+        product_image_path, product_image_file = pif.ren.img.find_file(picroot, prefix=picsize)
         pic = imglib.format_image_star(
-            pif, product_image_path, product_image_file, target_x=mbdata.imagesizes[picsize][0])
+            pif, product_image_path, product_image_file, target_x=mbdata.ImgSiz(picsize).size_x)
     elif picsize:
-        pic = pif.ren.format_image_required(picroot, prefix=picsize)
+        pic = pif.ren.img.format_required(picroot, prefix=picsize)
     else:
-        pic = pif.ren.format_image_required(picroot, largest=largest)
+        pic = pif.ren.img.format_required(picroot, largest=largest)
     return pic
 
 
 def show_model(pif, box, compact=False):
-    img = '' if compact else pif.ren.format_image_required(
-        box.mod.id, pdir=config.IMG_DIR_MAN, largest=mbdata.IMG_SIZ_SMALL)
-    url = f"single.cgi?id={box.mod.id}"
-    ostr = f'<center><a href="{url}">{box.id}<br>{img}<br>'
-    ostr += f'<b>{box.mod.name}</b></a></center>'
-    return ostr
+    img = '' if compact else pif.ren.img.format_required(
+        box.mod.ref_id, pdir=config.ImgDir.MAN.rel, largest=mbdata.ImgSiz.SMALL)
+    return f'<center><a href="/id/{box.mod.id}/">{box.id}<br>{img}<br><b>{box.mod.name}</b></a></center>'
 
 
 def find_boxes(pif):
@@ -174,7 +195,7 @@ def find_boxes(pif):
     end = pif.form.get_int('end', start)
 
     boxes = dict()
-    for box in pif.dbh.fetch_castings_by_box(series, style):
+    for box in pif.dbh.fetch_box_castings(series, style):
         manitem = pif.dbh.make_man_item(box)
         boxitem = pif.dbh.make_box_type_item(box)
         boxitem.mod = manitem
@@ -185,8 +206,8 @@ def find_boxes(pif):
                 ((end and man_no > end) or (not end and man_no != start))):
             continue
         pic_name = f'x_{boxitem.mod_id}-{boxitem.box_type[0]}{boxitem.pic_id}'.lower()
-        is_pic = int(os.path.exists(useful.relpath('.', config.IMG_DIR_BOX, pic_name + '.jpg')))
-        sortid = manitem.id[2:4] + manitem.id[0:2] + manitem.id[4:] + boxitem.box_type[0]
+        is_pic = int(os.path.exists(useful.fil.relpath(config.ImgDir.BOX.rel, f'{pic_name}.jpg')))
+        sortid = f'{manitem.id[2:4]}{manitem.id[0:2]}{manitem.id[4:]}{boxitem.box_type[0]}'
         front = ' / '.join(
                 box_lookup('box_type', boxitem.box_type) +
                 box_lookup('bottom', boxitem.bottom) +
@@ -208,33 +229,32 @@ def find_boxes(pif):
 def get_pic_roots(mod_id, box_style):
     return sorted(set([f'{mod_id}-{box_style}'.lower()] + [
         x[x.rfind('/') + 3:-4] for x in
-        glob.glob(useful.relpath('.', config.IMG_DIR_BOX, f'[scm]_{mod_id}-{box_style}?.jpg'.lower()))]))
+        glob.glob(useful.fil.relpath(config.ImgDir.BOX.rel, f'[scm]_{mod_id}-{box_style}?.jpg'.lower()))]))
 
 
-def show_single_box(pif):
-    pif.ren.print_html()
-
+def show_single_box(pif, box_id=None, mod_id=None):
     pif.ren.set_page_extra(pif.ren.image_selector_js)
-    if pif.form.get_id('box'):
-        boxes = pif.dbh.fetch_box_type(pif.form.get_id('box'))
-    elif pif.form.get_id('mod'):
-        boxes = pif.dbh.fetch_box_type_by_mod(pif.form.get_id('mod'), pif.form.get_id('ty'))
+    if box_id:
+        # boxes = pif.dbh.fetch_box_type(box_id)
+        boxes = pif.dbh.fetch_box_castings(box_style=box_id)
+    elif mod_id:
+        # boxes = pif.dbh.fetch_box_type_by_mod(mod_id, pif.form.get_id('ty'))
+        boxes = pif.dbh.fetch_box_castings(mod_id=mod_id, section_id=pif.form.get_id('ty'))
     if not boxes:
         raise useful.SimpleError("No matching boxes found.", status=404)
     boxes = pif.dbh.make_box_type_items(boxes)
-    mod = pif.dbh.fetch_casting_by_id_or_alias(boxes[0].mod_id)
-    for box in boxes:
-        box.mod = pif.dbh.make_man_item(mod[0])
-        box.id = box.mod.id
+#    mod = pif.dbh.fetch_casting_by_id_or_alias(boxes[0].mod_id)
+#    for box in boxes:
+#        box.mod = pif.dbh.make_man_item(mod[0])
+#        box.id = box.mod.id
 
     lsection = render.Section(colist=['inf', 'pic'], headers={'inf': 'Box Information', 'pic': 'Box Picture'},
-                              range=[render.Range(entry=[single_box(pif, box, x) for x in boxes])])
+                              range=[render.Range(entry=[single_box(pif, box_id, x) for x in boxes])])
     llistix = render.Listix(section=[lsection])
-    return pif.ren.format_template('simplelistix.html', llineup=llistix)
+    return pif.ren.format_template('simplix.html', listix=llistix)
 
 
 def show_boxes(pif):
-    pif.ren.print_html()
     section = pif.dbh.fetch_section('lesney', 'boxart')
     verbose = pif.form.get_bool('verbose')
     style = pif.form.get_id('style')
@@ -248,6 +268,14 @@ def show_boxes(pif):
     lrange = dict(note='', entry=list())
     boxids = sorted(boxes.keys())
     modids = sorted(list(set([x[:5] for x in boxids])))
+
+    # bar = modids[0]
+    # foo = [x for x in boxids if x.startswith(bar)][0]
+    # baz = boxes[foo]
+    # useful.msg.write('box', baz.__dict__)
+    # if baz.mod:
+    #     useful.msg.write('box.mod', baz.mod.__dict__)
+
     for mod_id in modids:
         mod_box_ids = [x for x in boxids if x.startswith(mod_id)]
         mod_box_ids.sort()
@@ -265,16 +293,15 @@ def show_boxes(pif):
             if verbose:
                 for picsize in 'mps':
                     imgs = '<br>'.join([get_box_image(pif, picroot, picsize, compact=False) for picroot in picroots])
-                    ent[picsize] = {'txt': pif.ren.format_link(
-                        f"?mod={mod.mod.id}&ty={box_style}", f"<center>{hdr}</center>{imgs}")}
+                    ent[picsize] = {'txt': useful.fmt.link(
+                        f"/box/?mod={mod.mod.id}&ty={box_style}", f"<center>{hdr}</center>{imgs}")}
                 ent['s']['txt'] += f'<br>{mod.count}  box variations - {mod.pics} pics'
             else:
-                pic = pif.ren.format_link(
-                    f"?mod={mod.mod.id}&ty={box_style}",
+                pic = useful.fmt.link(
+                    f"/box/?mod={mod.mod.id}&ty={box_style}",
                     ''.join([get_box_image(pif, picroot, largest='mmpss'[len(picroots)]) for picroot in picroots]))
                 ent['box'] = {
-                    'txt': f"<center>{hdr}<br>{pic}" +
-                           f"<br>{mod.count} box variation{useful.plural(mod.count)}" +
+                    'txt': f"<center>{hdr}<br>{pic}<br>{mod.count} box variation{useful.plural(mod.count)}" +
                            (f" - {mod.pics} pics" if pif.is_allowed('ma') else '') +
                            '</center>'
                 }
@@ -286,7 +313,6 @@ def show_boxes(pif):
 
 
 def show_boxes_compact(pif):
-    pif.ren.print_html()
     page = pif.dbh.make_page_item(pif.dbh.fetch_page('boxart'))
     section = pif.dbh.make_sec_item(pif.dbh.fetch_section('lesney', 'boxart'))
 
@@ -301,30 +327,29 @@ def show_boxes_compact(pif):
             mod = boxes[mod_box_id]
             box_style = mod.box_type[0]
             picroots = get_pic_roots(mod.id, box_style)
-            hdr = pif.ren.format_link(f"single.cgi?id={mod.mod.id}", f"{mod.id}")
+            hdr = useful.fmt.link(f"/id/{mod.mod.id}/", f"{mod.id}")
             for picroot in picroots:
-                pic = pif.ren.format_link(f"?mod={mod.id}&ty={box_style}", get_box_image(pif, picroot, picsize='s'))
+                pic = useful.fmt.link(f"/box/?mod={mod.id}&ty={box_style}", get_box_image(pif, picroot, picsize='s'))
                 ent = render.Entry(text=f"<center><b>{hdr}</b><br>{pic}<br>{box_style} style</center>")
                 lrange.entry.append(ent)
     lsection = render.Section(section=section, range=[lrange])
     blineup = render.Matrix(id=page.id, name=page.title, columns=section.columns, header='', footer='', section=[lsection])
-    return pif.ren.format_template('simplematrix.html', llineup=blineup.prep())
+    return pif.ren.format_template('simplix.html', matrix=blineup.prep())
 
 
 def box_ask(pif):
-    pif.ren.print_html()
     pif.ren.set_page_extra(pif.ren.reset_button_js)
     pif.ren.set_page_extra(pif.ren.increment_js)
     return pif.ren.format_template('boxes.html')
 
 
-@basics.web_page
-def box_main(pif):
+@basics.cgi_page
+def cgi_box_main(pif):
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
-    pif.ren.hierarchy_append('/cgi-bin/boxart.cgi', 'Lesney Era Boxes')
+    pif.ren.hierarchy_append('/database/', 'Database')
+    pif.ren.hierarchy_append('/box/', 'Lesney Era Boxes')
     if pif.form.get_id('box') or pif.form.get_id('mod'):
-        return show_single_box(pif)
+        return show_single_box(pif, pif.form.get_id('box'), pif.form.get_id('mod'))
     elif pif.form.has('style'):
         if pif.form.get_bool('c'):
             return show_boxes_compact(pif)
@@ -334,31 +359,27 @@ def box_main(pif):
 
 
 def count_boxes(pif):
-    boxes = pif.dbh.fetch_castings_by_box('', '')
+    boxes = pif.dbh.fetch_box_castings('', '')
     box_styles = set()
     pr_count = im_count = 0
     for box in boxes:
-        if 'alias.id' in box:
-            box['id'] = box['alias.id']
-        else:
-            box['id'] = box['casting.id']
+        box['id'] = box.get('alias.id') or box['casting.id']
 
         if box['id'].startswith('M'):
-            print(box)
+            useful.msg.write(box)
             continue
 
-        box_styles.add(box['id'] + '-' + box['box_type.box_type'])
+        box_styles.add(f"{box['id']}-{box['box_type.box_type']}")
         pr_count += 2
-        im_count += len(glob.glob(useful.relpath(
-            '.', config.IMG_DIR_BOX,
-            'x_' + box['id'] + '-' + box['box_type.box_type'] + box['box_type.pic_id'] + '*.jpg')))
+        im_count += len(glob.glob(useful.fil.relpath(
+            config.ImgDir.BOX.rel, f"x_{box['id']}-{box['box_type.box_type']}{box['box_type.pic_id']}*.jpg")))
 
     for box in box_styles:
-        if pif.ren.find_image_path(box, pdir=config.IMG_DIR_BOX, prefix=mbdata.IMG_SIZ_SMALL):
+        if pif.ren.img.find_path(box, pdir=config.ImgDir.BOX.rel, prefix=mbdata.ImgSiz.SMALL):
             im_count += 1
-        if pif.ren.find_image_path(box, pdir=config.IMG_DIR_BOX, prefix=mbdata.IMG_SIZ_PETITE):
+        if pif.ren.img.find_path(box, pdir=config.ImgDir.BOX.rel, prefix=mbdata.ImgSiz.PETITE):
             im_count += 1
-        if pif.ren.find_image_path(box, pdir=config.IMG_DIR_BOX, prefix=mbdata.IMG_SIZ_MEDIUM):
+        if pif.ren.img.find_path(box, pdir=config.ImgDir.BOX.rel, prefix=mbdata.ImgSiz.MEDIUM):
             im_count += 1
         pr_count += 1
 
@@ -367,28 +388,16 @@ def count_boxes(pif):
 
 # ----- pub ------------------------------------------------------------
 
-picdirs = {
-    'PK': 'pic/pub/pkg',
-    'PC': 'pic/pub/cat',
-    'DC': 'pic/pub/cat',
-    'RY': 'pic/pub/game',
-    'PZ': 'pic/pub/game',
-    'GM': 'pic/pub/game',
-    'BK': 'pic/pub/book',
-    'AD': 'pic/pub/ads',
-    # blister
-    # box
-}
+
+@basics.cgi_page
+def cgi_publication(pif):
+    return publication(pif, pif.form.get_id('id'), pif.form.get_id('ty'), pif.form.get_id('sec'))
 
 
-@basics.web_page
-def publication(pif):
-    pub_id = pif.form.get_id('id')
-    pub_type = pif.form.get_id('ty')
-    pif.ren.print_html()
+def publication(pif, pub_id=None, pub_type=None, pub_sec=None):
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
-    pif.ren.hierarchy_append('/cgi-bin/pub.cgi', 'Publications')
+    pif.ren.hierarchy_append('/database/', 'Database')
+    pif.ren.hierarchy_append('/pub/', 'Publications')
     pif.ren.set_button_comment(pif)
 
     if pub_id:
@@ -396,29 +405,33 @@ def publication(pif):
         return single_publication(pif, pub_id)
     elif pub_type:
         return publication_list(pif, pub_type)
+    elif pub_sec:
+        return publication_list(pif, sec=pub_sec)
 
     def fmt_link(sec):
-        txt = mbmods.add_icons(pif, 'p_' + sec['id'], '', '')
+        txt = pif.ren.img.format_icon(f"p_{sec['id']}", also={'class': 'centered'})
         # if sec.id == 'ads':
-        #     return pif.ren.format_link('ads.cgi', txt)
-        return pif.ren.format_link('?ty=' + sec['category'], txt)
+        #     return useful.fmt.link('/ad/', txt)
+        return useful.fmt.link(f"/pubs/{sec['category']}/", txt)
 
     return mbmods.make_page_list(pif, 'pub', fmt_link)
 
 
 def get_section_by_model_type(pif, mtype):
-    secs = pif.dbh.fetch_sections_by_page_type(mbdata.page_format_type['pub'], category=mtype)
+    secs = pif.dbh.fetch_sections_by_page_type('pub', category=mtype)
     return secs[0] if secs else {}
 
 
-def publication_list(pif, mtype):
-    sec = get_section_by_model_type(pif, mtype)
+def publication_list(pif, mtype=None, sec=None):
+    sec = get_section_by_model_type(pif, mtype) if mtype else pif.dbh.fetch_sections_for_page_like('pub.%', sec)
     if not sec:
         raise useful.SimpleError("That publication type was not found.", status=404)
+    elif isinstance(sec, list):
+        sec = sec[0]
     if sec['id'] == 'ads':
-        raise useful.Redirect('ads.cgi?title=' + pif.form.get_str('title'))
+        raise useful.Redirect(f"/ad/?title={pif.form.get_str('title')}")
     sobj = pif.form.search('title')
-    pif.ren.pic_dir = sec['page_info.pic_dir']
+    pif.ren.set_pic_dir(sec['page_info.pic_dir'])
     pubs = pif.dbh.make_pub_items(pif.dbh.fetch_publications(model_type=mtype))
 
     def pub_ent(pub):
@@ -426,12 +439,12 @@ def publication_list(pif, mtype):
                'first_year': pub.first_year}
         if not useful.search_match(sobj, pub.name):
             return None
-        ret['name'] = f'<a href="pub.cgi?id={pub.id}">{pub.name}</a>'
+        ret['name'] = f'<a href="/pub/{pub.id}"/>{pub.name}</a>'
         ret['description'] = useful.printablize(pub.description)
-        if (os.path.exists(os.path.join(pif.ren.pic_dir, pub.id.lower() + '.jpg')) or
-                glob.glob(os.path.join(pif.ren.pic_dir, '?_' + pub.id.lower() + '-*.jpg')) or
-                glob.glob(os.path.join(pif.ren.pic_dir, '?_' + pub.id.lower() + '.jpg'))):
-            ret['picture'] = mbdata.comment_icon['c']
+        if (os.path.exists(os.path.join(pif.ren.img.pic_dir, f'{pub.id.lower()}.jpg')) or
+                glob.glob(os.path.join(pif.ren.img.pic_dir, f'?_{pub.id.lower()}-*.jpg')) or
+                glob.glob(os.path.join(pif.ren.img.pic_dir, f'?_{pub.id.lower()}.jpg'))):
+            ret['picture'] = useful.sym.comment_icon['c']
         return ret
 
     if 1:
@@ -443,20 +456,20 @@ def publication_list(pif, mtype):
         lrange = render.Range(entry=[x for x in entry if x], styles=dict(zip(cols, cols)))
         lsection = render.Section(colist=cols, headers=hdrs, range=[lrange], name=sec['name'])
         llistix = render.Listix(section=[lsection])
-        return pif.ren.format_template('simplelistix.html', llineup=llistix)
+        return pif.ren.format_template('simplix.html', listix=llistix)
 
     cols = 4
 
     def pub_text_link(pub):
-        pic = pif.ren.fmt_img(pub.id, prefix='s')
+        pic = pif.ren.img.format_src(pub.id, prefix='s')
         name = f'{pic}<br>{pub.name}' if pic else pub.name
-        return render.Entry(text=pif.ren.format_link(f"makes.cgi?make={pub.id}", name))
+        return render.Entry(text=useful.fmt.link(f"/makes/{pub.id}/", name))
 
     ents = [pub_text_link(pub_ent(x)) for x in pubs]
     llineup = render.Matrix(
         id='', columns=cols, section=[render.Section(columns=cols, range=[render.Range(entry=ents, id='makelist')])])
 
-    return pif.ren.format_template('simplematrix.html', llineup=llineup.prep())
+    return pif.ren.format_template('simplix.html', matrix=llineup.prep())
 
 
 def make_relateds(pif, ref_id, pub_id, imgs):
@@ -476,13 +489,13 @@ def make_relateds(pif, ref_id, pub_id, imgs):
                 imgid.append(s[8:])
         descs = '<br>'.join([f'<div class="varentry">{x}</div>' for x in descs if x])
 
-        img = pif.ren.format_image_required(
-            imgid, made=not related['base_id.flags'] & config.FLAG_MODEL_NOT_MADE, pdir=config.IMG_DIR_MAN, vars=[
-                x['variation_select.var_id'] for x in vars], largest=mbdata.IMG_SIZ_SMALL)
-        img = f'<a href="single.cgi?id={pub_id}&dir={pif.ren.pic_dir}&pic={pic}&ref={ref_id}&sec={pub_id}">{img}</a>'
+        img = pif.ren.img.format_required(
+            imgid, made=not related['base_id.flags'] & config.Flag.MODEL_NOT_MADE, pdir=config.ImgDir.MAN.rel, vars=[
+                x['variation_select.var_id'] for x in vars], largest=mbdata.ImgSiz.SMALL)
+        img = f'<a href="/id/{pub_id}?dir={pif.ren.img.pic_dir}&pic={pic}&ref={ref_id}&sec={pub_id}">{img}</a>'
 
         return render.Entry(
-            text=f'<span class="modelnumber">{pub_id}</span><br>\n{img}<br>\n<b>{name}</b>\n<br>{descs}\n')
+            text=f'<center><span class="modelnumber">{pub_id}</span><br>\n{img}<br>\n<b>{name}</b>\n<br>{descs}</center>\n')
 
     return [prep_related(x) for x in relateds]
 
@@ -492,49 +505,51 @@ def single_publication(pif, pub_id):
     if not man:
         raise useful.SimpleError("That publication was not found.", status=404)
     man = man[0]
-    pif.ren.pic_dir = picdirs.get(man['base_id.model_type'], pif.ren.pic_dir)
+    pif.ren.set_pic_dir(mbdata.ModelType[man['base_id.model_type']].imgdir or pif.ren.img.pic_dir)
     # should just use man.section_id
     sec = get_section_by_model_type(pif, man['base_id.model_type'])
     # pif.set_page_info(sec.page_info.id)  # obviously not right but I don't know what is.
     man['casting_type'] = 'Publication'
     man['name'] = man['base_id.rawname'].replace(';', ' ')
     imgs = pub_images(pif, pub_id.lower())
-    relateds = make_relateds(pif, 'pub.' + mbdata.model_type_names[man['base_id.model_type']].lower(), pub_id, imgs)
+    relateds = make_relateds(pif, f"pub.{mbdata.ModelType[man['base_id.model_type']].value.lower()}", pub_id, imgs)
 
     left_bar_content = ''
     if pif.is_allowed('a'):  # pragma: no cover
-        left_bar_content += f'<p><b><a href="{pif.dbh.get_editor_link("base_id", id=pub_id)}">Base ID</a><br>\n'
-        left_bar_content += f'<a href="{pif.dbh.get_editor_link("publication", id=pub_id)}">Publication</a><br>\n'
-        left_bar_content += f'<a href="traverse.cgi?d={pif.ren.lib_dir}">Library</a><br>\n'
-        left_bar_content += f'<a href="upload.cgi?d={pif.ren.lib_dir}&n={pub_id}&c={pub_id}">Product Upload</a><br>\n'
+        left_bar_content += (
+            f'<p><b><a href="{useful.fmt.editor_link("base_id", id=pub_id)}">Base ID</a><br>\n'
+            f'<a href="{useful.fmt.editor_link("publication", id=pub_id)}">Publication</a><br>\n'
+            f'<a href="/traverse/?d={pif.ren.img.lib_dir}">Library</a><br>\n'
+            f'<a href="/upload/?d={pif.ren.img.lib_dir}&n={pub_id}&c={pub_id}">Product Upload</a><br>\n')
 
     upper_box = ''
     if imgs:
-        upper_box += pif.ren.format_image_link_image(imgs[0], link_largest=mbdata.IMG_SIZ_HUGE)
+        upper_box += useful.fmt.link(
+            f'/{pif.ren.img.find_path(imgs[0], largest=mbdata.ImgSiz.HUGE)}',
+            pif.ren.img.format_sized(imgs[0], largest=mbdata.ImgSiz.HUGE))
     # else:
-    #     upper_box += pif.ren.format_image_link_image(img, link_largest=mbdata.IMG_SIZ_LARGE)
+    #     upper_box += useful.fmt.link(img, link_largest=mbdata.ImgSiz.LARGE)
     if man['base_id.description']:
-        upper_box += '<br>' if upper_box else ''
-        upper_box += useful.printablize(man['base_id.description'])
+        upper_box += ('<br>' if upper_box else '') + useful.printablize(man['base_id.description'])
 
     lran = [render.Range(
         id='ran',
-        entry=[render.Entry(text=pif.ren.format_image_link_image(img[img.rfind('/') + 1:]))
-               for img in sorted(imgs)] if imgs else [render.Entry(text=pif.ren.format_image_link_image(pub_id))]
+        entry=[render.Entry(text=pif.ren.img.format_link(img[img.rfind('/') + 1:]))
+               for img in sorted(imgs)] if imgs else [render.Entry(text=pif.ren.img.format_link(pub_id))]
     ) if len(imgs) > 1 else render.Range()]
     if relateds:
         lran.append(render.Range(id='related', entry=relateds, name='Related Models'))
     llineup = render.Matrix(id=pub_id, section=[render.Section(id='sec', range=lran, columns=4)], columns=4)
 
-    pif.ren.set_button_comment(pif, f'id={pub_id}')
+    pif.ren.set_button_comment(pif, {'id': pub_id})
     llineup.dump()
 
-    left_bar_icons = [pif.ren.format_image_icon('p_' + sec['id'])]
+    left_bar_icons = [pif.ren.img.format_icon(f"p_{sec['id']}")]
 
     context = {
         'title': man['name'],
         'note': '',
-        'type_id': 'p_' + sec['id'],
+        'type_id': f"p_{sec['id']}",
         'icon_id': pub_id,
         'vehicle_type': '',
         'rowspan': 5 if upper_box else 4,
@@ -547,10 +562,10 @@ def single_publication(pif, pub_id):
 
 
 def pub_images(pif, pub_id):
-    imgs = glob.glob(os.path.join(pif.ren.pic_dir, '?_' + pub_id + '-*.jpg'))
+    imgs = glob.glob(os.path.join(pif.ren.img.pic_dir, f'?_{pub_id}-*.jpg'))
     imgs = list(set([os.path.split(fn)[1][2:-4] for fn in imgs]))
-    if (os.path.exists(os.path.join(pif.ren.pic_dir, pub_id + '.jpg')) or
-            glob.glob(os.path.join(pif.ren.pic_dir, '?_' + pub_id + '.jpg'))):
+    if (os.path.exists(os.path.join(pif.ren.img.pic_dir, f'{pub_id}.jpg')) or
+            glob.glob(os.path.join(pif.ren.img.pic_dir, f'?_{pub_id}.jpg'))):
         imgs.insert(0, pub_id)
     imgs.sort()
     return imgs
@@ -559,35 +574,34 @@ def pub_images(pif, pub_id):
 # ----- advertising ---- the special snowflake -------------------------
 
 
-@basics.web_page
-def ads_main(pif):
-    pif.ren.print_html()
+@basics.cgi_page
+def cgi_ads_main(pif):
     pif.ren.hierarchy_append('/', 'Home')
-    pif.ren.hierarchy_append('/database.php', 'Database')
-    pif.ren.hierarchy_append('/cgi-bin/ads.cgi', 'Advertisements')
+    pif.ren.hierarchy_append('/database/', 'Database')
+    pif.ren.hierarchy_append('/ad/', 'Advertisements')
     pif.ren.set_button_comment(pif)
-    pic_dir = pif.ren.pic_dir
-    lib_dir = pif.ren.lib_dir
+    pic_dir = pif.ren.img.pic_dir
+    lib_dir = pif.ren.img.lib_dir
     ranges = []
     sobj = pif.form.search('title')
 
     def fmt_cy(ent):
         cy = ent.get('country', '')
-        cyflag = pif.ren.show_flag(cy) if (cy and cy != 'US') else ''
-        cyflag = (' <img src="' + cyflag[1] + '">') if cyflag else ''
+        cyflag = pif.ren.img.show_flag(cy) if (cy and cy != 'US') else ''
+        cyflag = f' <img src="{cyflag[1]}">' if cyflag else ''
         return cy, cyflag
 
     def fmt_vid(ent):
-        # sep = pif.ren.format_image_art('wheel.gif', also={'class': 'dlm'})
+        # sep = pif.ren.img.format_art('wheel.gif', also={'class': 'dlm'})
         # add country
         cy, cyflag = fmt_cy(ent)
         cmt = ent['description']
-        ostr = pif.ren.format_link(ent['url'], ent['name'])
+        ostr = useful.fmt.link(ent['url'], ent['name'])
         if cmt:
-            ostr += ' ' + cmt
+            ostr += f' {cmt}'
         ostr += cyflag
         if pif.is_allowed('ma'):
-            ostr += ' ' + pif.ren.format_link(f'edlinks.cgi?id={ent["id"]}', pif.ren.fmt_edit())
+            ostr += ' ' + useful.fmt.link(f'/links/{ent["id"]}/edit/', useful.sym.edit())
         return ostr
 
     # id page_id section_id display_order flags associated_link last_status link_type country url name description note
@@ -596,46 +610,36 @@ def ads_main(pif):
         if useful.search_match(sobj, x['name'])]
 
     def fmt_pub(ent, pdir=None):
-        pdir = pdir if pdir else pic_dir
-        ldir = pdir.replace('pic', 'lib')
+        pdir = useful.fil.fix_path(pdir if pdir else pic_dir)
+        ldir = mbdata.lib_dir(pdir)
         # ent: id, description, country, first_year, model_type
         cy, post = fmt_cy(ent)
-        _, floc = pif.ren.find_image_file(ent['id'], largest='e', pdir=pdir)
-        _, lloc = pif.ren.find_image_file(ent['id'], largest='e', pdir=ldir)
+        _, floc = pif.ren.img.find_file(ent['id'], largest='e', pdir=pdir)
+        _, lloc = pif.ren.img.find_file(ent['id'], largest='e', pdir=ldir)
         # floc = pdir + '/' + ent['id'] + '.jpg'
         # lloc = floc.replace('/pic/', '/lib/')
-        if floc:
-            if ent['model_type']:
-                url = 'pub.cgi?id=' + ent['id']
-            else:
-                url = '/' + pdir + '/' + floc
-        else:
-            url = '/' + ldir + '/' + lloc
+        url = f'/{ldir}/{lloc}' if not floc else f"/pub/{ent['id']}/" if ent['model_type'] else f"/{pdir}/{floc}"
         if not useful.search_match(sobj, ent['description']):
             return ''
         name = useful.printablize(ent['description'])
         if ent['first_year']:
-            name += ' (' + ent['first_year'] + ')'
+            name += f" ({ent['first_year']})"
         if pif.is_allowed('ma'):
             if ent['model_type']:
-                post += ' ' + pif.ren.format_link(
-                    pif.dbh.get_editor_link('publication', id=ent['id']), pif.ren.fmt_edit())
+                post += ' ' + useful.fmt.link(
+                    useful.fmt.editor_link('publication', id=ent['id']), useful.sym.edit())
             else:
-                post += ' ' + pif.ren.format_link(
-                    '/cgi-bin/mass.cgi?tymass=ads&id=%s&description=%s&year=%s&country=%s' % (
-                        ent['id'], useful.url_quote(ent['description'], plus=True), ent['first_year'], cy),
-                    pif.ren.fmt_square(hollow=True))
+                post += ' ' + useful.fmt.link('/mass/ads/', useful.sym.square(hollow=True), args={
+                    'id': ent['id'], 'description': useful.url_quote(ent['description'], plus=True),
+                    'year': ent['first_year'], 'country': cy})
             if floc:
-                post += ' ' + pif.ren.format_link(
-                    '/cgi-bin/imawidget.cgi?d=%s&f=%s' % (pdir, floc), pif.ren.fmt_mini(icon='paintbrush'))
+                post += ' ' + useful.fmt.link('/imawidget/', useful.sym.paintbrush(), args={'d': pdir, 'f': floc})
             elif lloc:
-                post += ' ' + pif.ren.format_link(
-                    '/cgi-bin/imawidget.cgi?d=%s&f=%s' % (ldir, lloc), pif.ren.fmt_mini(icon='paintbrush'))
-            post += ' ' + pif.ren.format_link(
-                '/cgi-bin/upload.cgi?d=%s&n=%s' % (ldir, ent['id']), pif.ren.fmt_mini(icon='upload'))
-            name = ent['id'] + ' - ' + name
+                post += ' ' + useful.fmt.link('/imawidget/', useful.sym.paintbrush(), args={'d': ldir, 'f': lloc})
+            post += ' ' + useful.fmt.link('/upload/', useful.sym.upload(), args={'d': ldir, 'n': ent['id']})
+            name = f"{ent['id']} - {name}"
         if floc:
-            return pif.ren.format_link(url, name) + post
+            return useful.fmt.link(url, name) + post
         return name + post
 
     fields = {
@@ -678,16 +682,16 @@ def ads_main(pif):
         if missing:
             ranges.append(render.Range(name='<i>Database entries missing pictures</i>', entry=missing))
 
-    pif.ren.set_footer(pif.ren.format_button_link('back', '/') + ' to the index.')
+    pif.ren.set_footer(useful.fmt.button('back', '/') + ' to the index.')
     if pif.is_allowed('ma'):
         pif.ren.set_footer(
-            pif.ren.format_link(f'/cgi-bin/upload.cgi?d={lib_dir}', 'Upload new ad') + ' - ' +
-            pif.ren.format_link('/cgi-bin/edlinks.cgi?page_id=links.others&sec=Lvideoads&add=1', 'Add new video'))
+            useful.fmt.link(f'/upload/?d={lib_dir}', 'Upload new ad') + ' - ' +
+            useful.fmt.link('/links/edit/?page_id=links.others&sec=Lvideoads&add=1', 'Add new video'))
     llineup = render.Listix(section=[
         render.Section(id='print', name='Print Advertising', range=ranges),
         render.Section(id='video', name='Video Advertising', range=[render.Range(entry=vlinks)]),
     ])
-    return pif.ren.format_template('simpleulist.html', llineup=llineup)
+    return pif.ren.format_template('simplix.html', ullist=llineup)
 
 
 def ad_images(pdir):
@@ -706,17 +710,17 @@ def check_boxes(pif):
 
     for key in sorted(boxes.keys()):
         for picroot in get_pic_roots(boxes[key]['id'], boxes[key]['box_type.box_type'][0]):
-            print('%-9s' % picroot,)
+            print(f'{picroot:<9s} ')
             for picsize in 'mcs':
-                img = pif.ren.find_image_path(picroot, prefix=picsize + '_', pdir=config.IMG_DIR_BOX)
+                img = pif.ren.img.find_path(picroot, prefix=f'{picsize}_', pdir=config.ImgDir.BOX.rel)
                 if not img:
                     print('.',)
                 else:
                     imginf = imglib.img_info(img)
-                    if imginf[1] < mbdata.imagesizes[picsize][0]:
-                        print(picsize,)
+                    if imginf[1] < mbdata.ImgSiz(picsize).size_x:
+                        print(picsize, end=' ')
                     else:
-                        print(picsize.upper(),)
+                        print(picsize.upper(), end=' ')
             print()
 
     check_database(pif)
@@ -725,9 +729,9 @@ def check_boxes(pif):
 def check_database(pif):
     count = 0
     fields = {}
-    d = pif.dbh.fetch('box_type')
+    d = pif.dbh.fetch_box_types()
     for e in d:
-        x = ('.' + config.IMG_DIR_BOX + '/x_' + e['box_type.mod_id'] + '-' +
+        x = (config.ImgDir.BOX.rel + '/x_' + e['box_type.mod_id'] + '-' +
              e['box_type.box_type'][0] + e['box_type.pic_id'] + '.jpg')
         count += int(os.path.exists(x.lower()))
         for f in e:
@@ -762,17 +766,17 @@ def dump_database(pif):
         'model_name': 'model_name',
         'notes': 'notes',
     }
-    db = pif.dbh.depref('box_type', pif.dbh.fetch('box_type'))
+    db = pif.dbh.depref('box_type', pif.dbh.fetch_box_types())
     lens = {col: 0 for col in cols}
     for row in db:
-        row['pic'] = '%s-%s%s' % (row['mod_id'], row['box_type'][0], row['pic_id'])
+        row['pic'] = f"{row['mod_id']}-{row['box_type'][0]}{row['pic_id']}"
         for col in cols[1:]:
             lens[col] = max(lens[col], len(row[col]))
     lens['id'] = 4
     # id | mod_id | typ | p | z | year | addl_text | bottom | sides | end_flap | model_name | notes
-    print(' | '.join([('%%-%ds' % lens[col]) % titles[col] for col in cols]))
+    print(' | '.join([f'{titles[col]:<{lens[col]}}' for col in cols]))
     for row in db:
-        print(' | '.join([('%%-%ds' % lens[col]) % row[col] for col in cols]).strip())
+        print(' | '.join([f'{row[col]:<{lens[col]}}' for col in cols]).strip())
 
 
 # saving for later
@@ -780,18 +784,25 @@ def dump_database(pif):
 # end_flap, model_name, notes from box_type;
 
 
-def blister_things(pif):
-    dblist = bfiles.SimpleFile(useful.relpath(config.SRC_DIR, 'blister.dat'))
-    for llist in dblist:
-        if llist[0] == 'm':
-            if llist[1].endswith('p'):
-                print(llist[3])
+def dump_blisters(pif):
+
+    def do_ent(sec, bid, lid, ent):
+        for ln in ent:
+            print(f'("{sec}", "{bid}", "{lid + ln[0]}", "{ln[1]}")')
+
+    print('(section_id, blister_id, line_id, description)')
+
+    for reg in bldata.core:
+        print(f'("core", "{reg[0]}", "", "", "{reg[1]}")')
+
+        for ln in reg[2:]:
+            do_ent('core', reg[0], ln[0] + '.', ln[1])
 
 
 cmds = [
     ('c', check_boxes, "check boxes"),
     ('d', dump_database, "dump database"),
-    ('b', blister_things, "blister things"),
+    ('b', dump_blisters, "dump blisters"),
 ]
 
 

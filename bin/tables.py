@@ -1,5 +1,6 @@
 #!/usr/local/bin/python
 
+import fields
 import mbdata
 
 # add ask bits clinks columns create db defaults editable elinks extends id readonly title tlinks
@@ -15,6 +16,7 @@ table_info = {
         },
         'tlinks': [
             {'tab': 'section', 'id': ['page_id/id']},
+            {'tab': 'key_value', 'id': ['page_id/id']},
         ],
         'add': {
             'page_info': [],
@@ -36,22 +38,6 @@ table_info = {
                 ('0010', 'Public'),
                 ('0080', 'Admin'),
             ]
-        },
-    },
-    # country
-    'country': {
-        'db': 'bamca',
-        'ids': ['id'],
-        'saveid': False,
-        'columns': ['id', 'name', 'region'],
-        'clinks': {
-            'id': {'tab': 'country', 'id': ['id/id']},
-        },
-        'add': {
-            'country': ['id/id'],
-        },
-        'create': {
-            'id': '??',
         },
     },
     # section
@@ -131,7 +117,7 @@ table_info = {
             'flags': [],
         },
         'ask': ['id', 'first_year', 'model_type'],
-        'selects': {'model_type': mbdata.model_type_names_list},
+        'selects': {'model_type': mbdata.ModelType.select()},
         'bits': {
             'flags': [
                 ('0001', 'NotMade'),
@@ -199,7 +185,7 @@ table_info = {
         'db': 'bamca',
         'ids': ['id'],
         'saveid': False,
-        'columns': ['id', 'model_id', 'related_id', 'section_id', 'picture_id', 'description', 'flags'],
+        'columns': ['id', 'model_id', 'related_id', 'section_id', 'picture_id', 'compare_id', 'description', 'flags'],
         'clinks': {
             'id': {'tab': 'casting_related', 'id': ['id/id']},
             'model_id': {'tab': 'base_id', 'id': ['id/model_id']},
@@ -271,8 +257,7 @@ table_info = {
         },
         'elinks': [
             {'name': 'upload',
-             'url':
-                 'upload.cgi?d=./pic/add&r=%(attr_type)s_%(mod_id)s-%(picture_id)s&m=%(mod_id)s&suff=%(picture_id)s'},
+             'url': '/upload/?d=./pic/add&r=%(attr_type)s_%(mod_id)s-%(picture_id)s&m=%(mod_id)s&suff=%(picture_id)s'},
         ],
     },
     # variation
@@ -311,7 +296,7 @@ table_info = {
             'var': 'unset',
             'flags': [],
         },
-        'selects': {'deco_type': mbdata.deco_types},
+        'selects': {'deco_type': mbdata.DecoType.select()},
         'bits': {
             'flags': [
                 ('0002', 'Code2'),
@@ -383,7 +368,7 @@ table_info = {
         'db': 'bamca',
         'ids': ['id'],
         'saveid': False,
-        'columns': ['id', 'ch', 'name'],
+        'columns': ['id', 'ch', 'name', 'slot', 'icon'],
         'clinks': {
             'id': {'tab': 'vehicle_type', 'id': ['id/id']},
         },
@@ -473,6 +458,7 @@ table_info = {
         'bits': {
             'flags': [
                 ('0001', 'Hidden'),
+                ('0002', 'Secdry'),
                 ('0004', 'NoVar'),
                 ('0008', 'NoID'),
                 ('0010', 'ShowAllVar'),
@@ -480,22 +466,22 @@ table_info = {
         },
     },
     # region
-    'region': {
-        'db': 'bamca',
-        'ids': ['id'],
-        'saveid': False,
-        'columns': ['id', 'parent', 'name'],
-        'clinks': {
-            'id': {'tab': 'region', 'id': ['id/id']},
-            'parent': {'tab': 'region', 'id': ['id/parent']},
-        },
-        'add': {
-            'region': [],
-        },
-        'create': {
-            'id': '?',
-        },
-    },
+    # 'region': {
+    #     'db': 'bamca',
+    #     'ids': ['id'],
+    #     'saveid': False,
+    #     'columns': ['id', 'parent', 'name'],
+    #     'clinks': {
+    #         'id': {'tab': 'region', 'id': ['id/id']},
+    #         'parent': {'tab': 'region', 'id': ['id/parent']},
+    #     },
+    #     'add': {
+    #         'region': [],
+    #     },
+    #     'create': {
+    #         'id': '?',
+    #     },
+    # },
     # lineup_model
     'lineup_model': {
         'db': 'bamca',
@@ -555,10 +541,12 @@ table_info = {
         },
         'selects': {'link_type': [
             ('b', 'bad'),
+            ('c', 'code'),
+            ('d', 'database'),
             ('f', 'folder'),
             ('g', 'graphic'),
             ('l', 'normal'),
-            ('n', 'none'),
+            ('n', 'news'),
             ('p', 'button'),
             ('s', 'star'),
             ('t', 'text'),
@@ -627,7 +615,7 @@ table_info = {
     # pack
     'pack': {
         'db': 'bamca',
-        'ids': ['id'],
+        'ids': ['id', 'var'],
         'saveid': True,
         'extends': {'base_id': 'id/id'},
         'columns': [
@@ -804,6 +792,11 @@ table_info = {
         'clinks': {
             'id': {'tab': 'bayarea', 'id': ['id/id']},
         },
+        'bits': {
+            'flags': [
+                ('0001', 'Hidden'),
+            ]
+        },
     },
     # token
     'token': {
@@ -932,6 +925,22 @@ table_info = {
         'saveid': False,
         'columns': ['id', 'ckey', 'user_id', 'ip', 'expires'],
     },
+    # key_value
+    'key_value': {
+        'db': 'bamca',
+        'ids': ['id'],
+        'saveid': False,
+        'columns': ['id', 'page_id', 'section_id', 'display_order', 'entry_type', 'entry_key', 'entry_value', 'note'],
+        'ask': ['id', 'page_id'],
+        'add': {'key_value': ''},
+    },
+    # random_pictures
+    'random_pictures': {
+        'db': 'bamca',
+        'ids': ['id'],
+        'saveid': False,
+        'columns': ['id', 'picture_1', 'picture_2', 'picture_3', 'number'],
+    },
 }
 home_db = 'bamca'
 
@@ -954,6 +963,7 @@ class TableData(object):
         self.elinks = elinks or []
         self.extends = extends or {}
         self.extra_columns = extra_columns or []
+        self.fields = fields.fields.get(name, {})
         self.formats = formats or []
         self.hidden = hidden or []
         self.ids = ids or []
@@ -962,10 +972,23 @@ class TableData(object):
         self.readonly = readonly or []
         self.saveid = saveid
         self.selects = selects or []
-        self.title = title or {}
+        self.title = title or {x: self.title(x) for x in self.columns + self.extra_columns}
         self.tlinks = tlinks or {}
+
+    @staticmethod
+    def title(name):
+        name = name.replace('_', ' ').title()
+        if name in ['Id', 'Pk', 'Url', 'Isbn', 'Ip', 'Ch']:
+            name = name.upper()
+        elif name == 'Ckey':
+            name = 'CKey'
+        elif name == 'Rawname':
+            name = 'Raw Name'
+        elif name == 'Subname':
+            name = 'Sub Name'
+        elif name.endswith(' Id'):
+            name = name[:-3] + ' ID'
+        return name
 
 
 table_data = {x: TableData(x, **y) for x, y in table_info.items()}
-
-# -

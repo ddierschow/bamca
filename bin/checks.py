@@ -1,23 +1,5 @@
 #!/usr/local/bin/python
 
-top = '''import unittest
-
-# this file is auto generated.  do not modify.
-
-
-class TestImports(unittest.TestCase):
-    def setUp(self):
-        pass
-'''
-fts = '''
-    def testImport{}(self):
-        import {}  # noqa
-'''
-bottom = '''
-
-if __name__ == '__main__':  # pragma: no cover
-    unittest.main()
-'''
 
 if __name__ == '__main__':
     # import updcommits
@@ -26,10 +8,14 @@ if __name__ == '__main__':
 
     import glob
     f = glob.glob('*.py')
-    open('bamcatests/test0.py', 'w').write(
-        top +
-        ''.join([fts.format(x[:-3].capitalize(), x[:-3]) for x in sorted(glob.glob('*.py'))]) +
-        bottom)
+    imports = ''.join([f'''    def testImport{x[:-3].capitalize()}(self):\n        import {x[:-3]}  # noqa\n\n'''
+                       for x in sorted(f)])
+    open('bamcatests/test_import.py', 'w').write(
+        "import unittest\n\n# this file is auto generated.  do not modify.\n\n\n"
+        "class TestImports(unittest.TestCase):\n    def setUp(self):\n        pass\n\n"
+        f"{imports}"
+        "\nif __name__ == '__main__':  # pragma: no cover\n    unittest.main()\n"
+    )
 
     import unittest
     print("Running unittests.")

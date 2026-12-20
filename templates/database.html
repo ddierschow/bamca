@@ -1,0 +1,294 @@
+{% extends "base.html" %}
+
+{% block page_body -%}
+
+<hr><p>
+<div class="maintable"><center><ul class="header-links">
+
+{%- for sec in form.sections -%}{% if sec.link_format %}
+ <li class="header-link-item"><a href="#{{ sec.id }}" class="textbutton">&nbsp;By {{ sec.name }}&nbsp;</a></li>
+{%- endif -%}{%- endfor %}
+</ul></center></div>
+
+<table width="100%">
+{% for sec in form.sections -%}
+{{ do_section(sec, page.is_admin) }}
+{%- endfor -%}
+</table>
+
+{% endblock page_body %}
+
+
+{%- macro do_section(sec, admin) -%}
+<!-- {{ sec.id }} -- top -->
+ <tr id="{{ sec.id }}">
+  <td class="{{ sec.id }}_head sel_head">
+   <center><h2>{% if sec.hidden %}<i>{% endif %}{{ sec.name }}{% if sec.hidden %}</i>{% endif %}</h2></center>
+  </td>
+ </tr>
+
+{% if sec.link_format -%}
+ <tr><td class="spacer"></td></tr>
+ <tr><td class="{{ sec.id }}_body sel_body">
+<form action="{{ sec.link_format }}" method="get" name="{{ sec.id }}">
+Select what kind of Matchbox lineup you would like to see, then click "SEE THE MODELS".
+<p>
+
+<!-- {{ sec.id }} -- body -->
+{% if sec.id == 'ss' -%}
+{% elif sec.id == 'id' -%}
+<table>
+ <tr><td class="idtab">See specific manufacturing ID:</td><td>{{ sec.form.cn }}</td><td>{{ sec.form.cr }}</td></tr>
+ <tr><td class="idtab">See specific variation ID:</td><td>{{ sec.form.vn }} (optional)</td><td>{{ sec.form.vr }}</td></tr>
+{% if sec.form.bn %}
+ <tr><td class="idtab"><i>See specific BAMCA ID:</i></td><td>{{ sec.form.bn }}</td></tr>
+{% endif %}
+</table>
+
+{% elif sec.id == 'year' -%}
+<table>
+ <tr>
+  <td>Year: </td><td class="updown">{{ sec.form.yr }}</td>
+{{ horz_spacer(4) }}
+  <td rowspan="3" class="toppy">Region:</td><td rowspan="3" class="toppy">{{ sec.form.rg }}<br><br>
+   Note that Australian dealers might carry either USA or International assortments after 2001.</td>
+ </tr>
+ <tr><td>List type:</td><td width="180">{{ sec.form.lt }}</td></tr>
+ <tr>
+  <td colspan="2" rowspan="2">{{ sec.form.ls }}</td>
+ </tr>
+</table>
+
+{%- elif sec.id == 'rank' %}
+{{ sec.form.br }}
+<table>
+ <tr>
+  <td height="32">Lineup&nbsp;number:<br>(1-{{ sec.form.mx }})</td>
+  <td>{{ sec.form.rs }}</td>
+{{ horz_spacer(6) }}
+  <td rowspan="3" class="toppy">Region:</td><td rowspan="5" class="toppy">{{ sec.form.rg }}<br><br>
+   Note that Australian dealers might carry either USA or International assortments after 2001.</td>
+ </tr>
+ <tr>
+  <td>{% if sec.form.re %}<i>Ending&nbsp;number:<br>(1-{{ line_num_max }})</i></td><td>{{ sec.form.re }}
+{% else %}</td><td>
+{% endif %}</td>
+  <td>&nbsp;</td>
+ </tr>
+ <tr><td style="text-align: right;">Start year:</td><td class="updown">{{ sec.form.ys }}</td></tr>
+ <tr><td style="text-align: right;">End year:</td><td class="updown">{{ sec.form.ye }}</td></tr>
+ <tr><td colspan="2" rowspan="2">{% if sec.form.lg %}<i>{{ sec.form.lg }}{{ sec.form.pp }}</i>{% endif %}</td></tr>
+</table>
+
+{% elif sec.id == 'manno' %}
+<table>
+ <tr>
+  <td colspan="7">{{ sec.form.mr }}
+{% if sec.form.lg %}
+<i>{{ sec.form.nd }}
+{{ sec.form.rv }}</i>
+{% endif %}
+
+</td></tr><tr>
+<td>{{ sec.form.na }}</td>
+<td>{{ sec.form.ns }}</td>
+<td>starting at:</td>
+  <td class="updown">{{ sec.form.ms }}</td>
+{% if sec.form.lg %}
+{{ horz_spacer(2) }}
+<td><i>Start Year:</i></td>
+  <td class="updown">{{ sec.form.ys }}</td>
+{% endif %}
+ </tr>
+ <tr><td colspan="2"></td>
+  <td>ending at:</td>
+  <td class="updown">{{ sec.form.me }}</td>
+{% if sec.form.lg %}
+<td><i>End Year:</i></td>
+  <td class="updown">{{ sec.form.ye }}</td>
+{% endif %}
+ </tr>
+ <tr><td colspan="4">List type: {{ sec.form.lt }}
+</td><td colspan=2>
+{% if sec.form.lg %}
+<i>{{ sec.form.lg }}</i>
+{% endif %}
+  </td>
+ </tr>
+</table>
+Filter by vehicle type:
+{{ sec.form.yn }}
+
+{% elif sec.id == 'mack' -%}
+<table>
+ <tr>
+  <td>{{ sec.form.sb }}</td>{{ horz_spacer(3) }}
+  <td>{{ sec.form.ra }}</td><td></td>
+  <td></td><td>Show</td><td>{{ sec.form.pw }}</td>
+ </tr>
+ <tr>
+  <td>{{ sec.form.sr }}</td>
+  <td>{{ sec.form.rs }}</td>
+  <td>starting at:</td><td class="updown">{{ sec.form.ns }}</td><td></td>
+  <td>{{ sec.form.tl }}</td>
+ </tr>
+ <tr>
+  <td>{{ sec.form.ss }}</td><td></td>
+  <td>ending at:</td><td class="updown">{{ sec.form.ne }}</td>
+ </tr>
+</table>
+
+{% elif sec.id == 'makes' -%}
+Choose a make:<br>
+<table><tr><td>
+ {{ sec.form.mu }}
+ {{ sec.form.mt }} {{ sec.form.tm }}
+  </td>
+  <td>Or, <a href="/make/">choose from a list!</a></td>
+ </tr>
+</table>
+
+{% elif sec.id == 'search' -%}
+<table>
+ <tr><td>Search the casting information for:</td><td>{{ sec.form.st }}</td><tr>
+ <tr><td style="text-align: right;">Start year of introduction:</td><td class="updown">{{ sec.form.ys }}</td></tr>
+ <tr><td style="text-align: right;">End year of introduction:</td><td class="updown">{{ sec.form.ye }}</td></tr>
+</table>
+
+{% elif sec.id == 'vsearch' -%}
+<table>
+ <tr><td colspan="4">Search the variation information for models containing the following.<p></td></tr>
+ <tr><td>Casting name:</td><td>{{ sec.form.na }}</td>{{ horz_spacer(2) }}<td>{{ sec.form.c1 }}</td></tr>
+ <tr><td>Body:</td><td>{{ sec.form.bo }}</td><td>{{ sec.form.c2 }}</td></tr>
+</table>
+<table>
+<tr><td>
+{{ sec.form.os }}
+Other search criteria:<br>
+<table id="vsc">
+<tr><td>Base:</td><td>{{ sec.form.ba }}</td></tr>
+<tr><td>Interior:</td><td>{{ sec.form.in }}</td></tr>
+<tr><td>Wheels:</td><td>{{ sec.form.wh }}</td></tr>
+<tr><td>Windows:</td><td>{{ sec.form.wi }}</td></tr>
+<tr><td>Base Text:</td><td>{{ sec.form.bt }}</td></tr>
+<tr><td>With:</td><td>{{ sec.form.wt }}</td></tr>
+{% if sec.form.ar %}
+<tr><td>Area:</td><td>{{ sec.form.ar }}</td></tr>
+<tr><td>Category:</td><td>{{ sec.form.ca }}</td></tr>
+<tr><td>Date:</td><td>{{ sec.form.dt }}</td></tr>
+<tr><td>Note:</td><td>{{ sec.form.no }}</td></tr>
+{% endif %}
+</table>
+</td></tr>
+</table>
+
+{% elif sec.id == 'packs' -%}
+<table>
+ <tr><td colspan="2">{{ sec.form.pt }}</td></tr>
+ <tr><td>Search the titles for:</td><td>{{ sec.form.ti }}</td></tr>
+</table>
+
+{% elif sec.id == 'pubs' -%}
+<table>
+ <tr><td colspan="2">{{ sec.form.ps }}</td></tr>
+ <tr><td>Search the titles for:</td><td>{{ sec.form.ti }}</td></tr>
+</table>
+
+{% elif sec.id == 'sets' -%}
+<table><tr><td>{{ sec.form.ss }}</td><td><i>{{ sec.form.lg }}</i></td></tr></table>
+
+{% elif sec.id == 'cats' -%}
+<table><tr><td>{{ sec.form.cs }}</td></tr></table>
+
+{% elif sec.id == 'boxes' -%}
+<script  language="Javascript">
+function boxExample() {
+    var sel = document.getElementById("boxStyle").value;
+    var examples = ['rw01a', 'rw02a', 'rw03b', 'rw04c', 'rw05d', 'rw06d', 'sf11a', 'sf13b', 'sf15b', 'sf16a', 'sf19c', 'sf21c'];
+    if (sel == '' || sel == 'all') {
+        document.getElementById("boxImg").setAttribute('class', "hidden");
+    }
+    else {
+        document.getElementById("boxImg").src = "/pic/pub/box/s_" + examples[sel.charCodeAt(0) - 65] + '-' + sel.toLowerCase() +  '.jpg';
+        document.getElementById("boxImg").setAttribute('class', "shown");
+    }
+}
+document.addEventListener("DOMContentLoaded", boxExample, false);
+</script>
+<table>
+ <tr>
+  <td>Series:</td>
+  <td>{{ sec.form.sa }}</td>
+  {{ horz_spacer(2) }}
+  <td>Model Numbers:</td>
+  <td>Starting at number:</td>
+  <td class="updown">{{ sec.form.ns }}</td>
+  {{ horz_spacer(2) }}
+  <td rowspan="5" id="foo"><img src="/pic/pub/box/s_rw01a-a.jpg" class="hidden" id="boxImg"></td>
+ </tr>
+ <tr>
+  <td></td>
+  <td>{{ sec.form.sr }}</td>
+  <td></td>
+  <td>Ending at number:</td>
+  <td class="updown">{{ sec.form.ne }}</td>
+ </tr>
+ <tr>
+  <td></td>
+  <td>{{ sec.form.ss }}</td>
+ </tr>
+ <tr>
+  <td>&nbsp;</td>
+ </tr>
+ <tr>
+  <td>Styles:</td>
+  <td colspan="4">
+   {{ sec.form.bs }}</td>
+  <td>{{ sec.form.co }}</td>
+  </tr>
+</table>
+
+{% elif sec.id == 'code2' -%}
+<table><tr><td>Choose a type of Code 2 model: {{ sec.form.cs }}</td></tr></table>
+
+{% elif sec.id == 'plants' -%}
+<table><tr><td>Choose a location of manufacture: {{ sec.form.lm }}</td></tr></table>
+
+{% endif -%}
+<!-- {{ sec.id }} -- tail -->
+
+<br>
+<input type="submit" name="submit" value="SEE THE MODELS" class="textbutton">
+<div class="textbutton" onClick="ResetForm(document.id);" alt="RESET">RESET</div>
+{% if admin %}
+<input id="id_verbose{{ sec.display_order }}" type="checkbox" name="verbose" value="1">
+<label for="id_verbose{{ sec.display_order }}"><i>Verbose</i></label>
+{%- endif %}
+
+</form>
+
+</td></tr>
+{%- endif -%}
+
+{%- if sec.id == 'other' -%}
+ <tr><td class="spacer"></td></tr>
+ <tr><td class="{{ sec.id }}_body sel_body">
+
+<div class='paget'>
+{% for link in sec.form %}
+<div class='pagec'><center>
+<div class='othertitle'>{% if link.hidden %}<i>{% endif %}{{ link.name }}{% if link.hidden %}</i>{% endif %}<p>
+<div class='otherdesc'>{{ link.description }}</div></div>
+<div class="textbutton"><a href="{{ link.url }}">VIEW THE PAGE</a></center></div>
+{%- endfor %}
+</div>
+{%- endif %}
+
+<tr><td>&nbsp;</td></tr>
+<!-- {{ sec.id }} -- end -->
+{% endmacro %}
+
+
+{% macro horz_spacer(rowspan) %}
+  <td class="hspacer"{% if rowspan > 1 %} rowspan="{{ rowspan }}"{% endif %}></td>
+{% endmacro %}

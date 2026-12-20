@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import images   # noqa: E402
-images.upload_main('editor', dbedit='')
+import cgihook  # noqa: F401
+import images
+images.cgi_upload_main('editor', dbedit='')

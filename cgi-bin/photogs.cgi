@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import images   # noqa: E402
-images.photographers('photogs')
+import cgihook  # noqa: F401
+import images
+images.cgi_photographers('photogs')

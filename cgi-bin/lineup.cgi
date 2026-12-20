@@ -1,7 +1,4 @@
 #!/usr/local/bin/python
-
-import sys
-sys.path.append("../bin")
-
-import lineup   # noqa: E402
-lineup.main('year', 'year')
+import cgihook  # noqa: F401
+import lineup
+lineup.cgi_main('year', 'year')

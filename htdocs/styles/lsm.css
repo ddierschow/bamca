@@ -1,8 +1,8 @@
 img {border-width: 0; padding: 4px;}
 
-.tabt {list-style-type: none; padding: 0; display: table; width: 900px;}
+.tabt {list-style-type: none; padding: 0; display: table; width: 1024px; margin-left: auto; margin-right: auto; display: block;}
 .tabc {
-    width: 290px; height: 168px; border: 1px solid black; display: table-cell; float: left; margin: 2px;
+    width: 334px; height: 168px; border: 1px solid black; display: table-cell; float: left; margin: 2px;
     text-align: center;  /* align the inline(-block) elements horizontally */
     font: 0/0 a;         /* remove the gap between inline(-block) elements */
 }
@@ -24,8 +24,8 @@ img {border-width: 0; padding: 4px;}
 .sea {background-color: #A3B2BB;}
 .cy  {background-color: #ADC2C6;}
 .rwr {background-color: #C9CD2D;}
-.lyy {background-color: #FFFF66;}
-.uyy {background-color: #C2C24E;}
+.lyy {background-color: #E8BB1A;}
+.uyy {background-color: #591A25;}
 .dy  {background-color: #FFFFFF;}
 .c43 {background-color: #FFFF99;}
 .c72 {background-color: #99CCFF;}
