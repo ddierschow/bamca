@@ -1,4 +1,4 @@
-### 8.0.0  - TBD
+### 8.0.0  - 2026-12-20
 
 - Implement Apache rewrite rules for urls
 - Break up the Presentation class

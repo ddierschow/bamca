@@ -158,7 +158,7 @@ class MannoFile(object):
 
         slist = [pif.dbh.fetch_section(useful.clean_id(self.section))] if self.section else pif.dbh.fetch_sections(
             page_id=pif.page_id)
-        if not slist:
+        if not slist or not slist[0]:
             raise useful.SimpleError(f'Requested section not found: {self.section}', status=404)
         slist = pif.dbh.make_sec_items(slist)
 #        aliases = pif.dbh.fetch_aliases()

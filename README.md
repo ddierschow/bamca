@@ -73,7 +73,7 @@ to these new templates, and more will follow as I have time.
 
 2026 - V8 - Completely rewrote how URLs are handled.
 
-    8.0 still unpublished
+    8.0 published Sunday, 20 December 2026 at 12:01 AM PST
 
 
 There are many plans for things to add, but they require time, which

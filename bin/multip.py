@@ -309,7 +309,7 @@ def distill_models(pif, pack, page_id):
     pml = pif.dbh.fetch_pack_models(pack_id=pack.id, pack_var=pack.var, page_id=page_id)
     model_list = pif.dbh.make_pack_model_items(pml)
     pack.pic += imgsizes(pif, pif.ren.img.pic_dir, pack_id.lower())
-    linmod = pif.dbh.fetch_lineup_model(where={"mod_id": f"'{pack_id}'"})
+    linmod = pif.dbh.fetch_lineup_model(where={"mod_id": f"{pack_id}"})
     pack.thumb = useful.sym.square(hollow=True, checked=linmod)
     if ''.join(pif.ren.img.find_file(pack_id, pdir=config.ImgDir.MAN.top, prefix=mbdata.ImgSiz.SMALL.value)):
         pack.thumb += useful.sym.star('black')

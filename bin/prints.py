@@ -22,7 +22,7 @@ import useful
 @basics.cgi_page
 def cgi_blister(pif):
     if pif.form.get_str('region'):
-        return blister_region(pif, pif.form.get_str('region'))
+        return blister_region(pif, pif.form.get_str('region').upper())
 
     pif.ren.set_button_comment(pif)
     pif.ren.set_page_extra(pif.ren.modal_js)
