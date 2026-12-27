@@ -24,7 +24,7 @@ def cgi_makes_main(pif):
     makedict['unl'] = {'id': 'unl', 'name': 'Unlicensed', 'company_name': 'Unlicensed', 'flags': 0}
     makedict['unk'] = {'id': 'unk', 'name': 'unknown', 'company_name': 'Make unknown', 'flags': 0}
     footer = ''
-    make = pif.form.get_str('make', '')
+    make = pif.form.get_id('make', 99, '')
     makes = [make]
 
     pif.ren.hierarchy_append('/', 'Home')

@@ -331,7 +331,7 @@ def make_make(pif, make):
 class ProductInfo(object):
     def __init__(self, pif):
         self.pdir = ''
-        if prod_id := pif.form.get_str('prd'):
+        if prod_id := pif.form.get_id('prd'):
             bid, var = prod_id.split('-', 1) if '-' in prod_id else (prod_id, '')
             base_id = pif.dbh.fetch_base_id(bid)
             self.pic = prod_id
@@ -369,11 +369,11 @@ class ProductInfo(object):
 
         # old skool
         if not self.pdir:
-            self.pic = pif.form.get_str('pic')
+            self.pic = pif.form.get_id('pic')
             self.pdir = pif.form.get_dir('dir')
             self.ref = pif.form.get_id('ref')
-            self.sec = pif.form.get_str('sec')
-            self.ran = pif.form.get_str('ran')
+            self.sec = pif.form.get_id('sec')
+            self.ran = pif.form.get_id('ran')
             self.title = []
             self.mtype = 'LI' if self.ref.startswith('year') else 'SE' if self.ref.startswith('matrix') else 'MP'
 

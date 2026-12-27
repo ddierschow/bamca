@@ -1358,7 +1358,7 @@ def photog_ind(pif, photog):
 
 @basics.cgi_page
 def cgi_photographers(pif):
-    photog_id = pif.form.get_str('id')
+    photog_id = pif.form.get_id('id')
     header = footer = ''
     pif.ren.hierarchy_append('/', 'Home')
     pif.ren.hierarchy_append('/database/', 'Database')

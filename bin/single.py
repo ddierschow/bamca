@@ -164,7 +164,7 @@ def show_left_bar_content(pif, model, prod, raw_variations):
         elif ref.startswith('matrix.'):
             ref_link = useful.fmt.editor_link('matrix_model', page_id=ref, mod_id=mod_id)
         elif ref.startswith('packs.'):
-            ref_link = useful.fmt.editor_link('pack_model', pack_id=pif.form.get_str('sec'), mod_id=mod_id)
+            ref_link = useful.fmt.editor_link('pack_model', pack_id=pif.form.get_id('sec'), mod_id=mod_id)
         if pic:
             lines.append('')
             prodstar = useful.sym.star('white')

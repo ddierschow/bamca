@@ -1,3 +1,8 @@
+### 8.0.1  - 2026-12-27
+
+- Fix buffer overrun
+- Fix user input error
+
 ### 8.0.0  - 2026-12-20
 
 - Implement Apache rewrite rules for urls
