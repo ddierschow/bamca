@@ -1,6 +1,9 @@
 #!/usr/local/bin/python
 
-import fields
+try:
+    import fields
+except Exception:
+    pass
 import mbdata
 
 # add ask bits clinks columns create db defaults editable elinks extends id readonly title tlinks
@@ -963,7 +966,10 @@ class TableData(object):
         self.elinks = elinks or []
         self.extends = extends or {}
         self.extra_columns = extra_columns or []
-        self.fields = fields.fields.get(name, {})
+        try:
+            self.fields = fields.fields.get(name, {})
+        except Exception:
+            self.fields = {}
         self.formats = formats or []
         self.hidden = hidden or []
         self.ids = ids or []

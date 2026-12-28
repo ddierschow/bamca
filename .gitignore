@@ -1,56 +1,9 @@
 # Byte-compiled / optimized / DLL files
-#__pycache__/
-*.py[cod]
-
-# C extensions
-#*.so
-
-# Distribution / packaging
-#.Python
-#env/
-#build/
-#develop-eggs/
-#dist/
-#eggs/
-#lib/
-#lib64/
-#parts/
-#sdist/
-#var/
-#*.egg-info/
-#.installed.cfg
-#*.egg
-
-# Installer logs
-#pip-log.txt
-#pip-delete-this-directory.txt
+__pycache__/
 
 # Unit test / coverage reports
-#htmlcov/
-#.tox/
 .coverage
-#.cache
-#nosetests.xml
-#coverage.xml
 bin/bamcatests/test0.py
-
-# Translations
-#*.mo
-
-# Mr Developer
-#.mr.developer.cfg
-#.project
-#.pydevproject
-
-# Rope
-#.ropeproject
-
-# Django stuff:
-#*.log
-#*.pot
-
-# Sphinx documentation
-#docs/_build/
 
 # vim
 *~
@@ -61,6 +14,7 @@ bin/bamcatests/test0.py
 notes/
 templates/config.html
 bin/enviro.py
+bin/fields.py
 htdocs/version.txt
 htdocs/announce.php
 htdocs/config.php
